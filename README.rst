@@ -67,3 +67,5 @@ be found at:
 
 .. _Summit: https://www.openstack.org/summit/
 .. _Project Team Gathering: https://www.openstack.org/ptg/
+
+.. CloudLabs: repositório central em c2:/srv/git/openstack/nova.git (espelho: github.com/cloudlabs-ufscar/vertical-nova)
