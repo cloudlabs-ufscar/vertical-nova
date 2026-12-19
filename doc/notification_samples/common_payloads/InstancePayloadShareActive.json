@@ -53,5 +53,5 @@
     },
     "nova_object.name": "InstancePayload",
     "nova_object.namespace": "nova",
-    "nova_object.version": "1.9"
+    "nova_object.version": "1.10"
 }

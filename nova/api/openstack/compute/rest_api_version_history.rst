@@ -1357,3 +1357,29 @@ The following transitions will return an HTTP 409 (Conflict) error:
 
 Setting ``pinned_availability_zone`` to its current value is idempotent and
 returns 200.
+
+.. _microversion 2.105:
+
+2.105 (vertical scaling fork)
+-----------------------------
+
+Add the ``setVcpus`` server action, which changes the number of vCPUs of a
+server live (vCPU hotplug), without reboot::
+
+    POST /servers/{server_id}/action
+    {"setVcpus": {"vcpus": 4}}
+
+Only servers of a *vertical* flavor accept it: a flavor whose
+``hw:vcpus_max`` extra spec is greater than its ``vcpus``. The flavor
+``vcpus`` is the minimum (the server boots with it) and ``hw:vcpus_max`` is
+the maximum. The action is asynchronous (HTTP 202) and is recorded as the
+``set_vcpus`` instance action. It returns HTTP 400 if the flavor is not
+vertical or ``vcpus`` is outside ``[vcpus_min, vcpus_max]``, and HTTP 409 if
+the server is not ``ACTIVE``, has a task in progress, or growing it would
+exceed the ``cores`` quota or the VCPU capacity of its compute node in
+Placement.
+
+The ``GET /servers/{server_id}``, ``GET /servers/detail``,
+``PUT /servers/{server_id}`` and ``POST /servers/{server_id}/action``
+(rebuild) responses now include ``vcpus_current``, ``vcpus_min`` and
+``vcpus_max`` (``null`` for static flavors).

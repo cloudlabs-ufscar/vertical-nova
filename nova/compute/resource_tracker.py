@@ -1985,9 +1985,13 @@ class ResourceTracker(object):
         usage = {}
         if isinstance(object_or_dict, objects.Instance):
             is_bfv = _is_bfv()
+            vcpus = object_or_dict.flavor.vcpus
+            if 'hw:vcpus_max' in (object_or_dict.flavor.extra_specs or {}):
+                # Vertical flavor: count the vCPUs the instance has now.
+                vcpus = hardware.get_vcpus_current(object_or_dict)
             usage = {'memory_mb': object_or_dict.flavor.memory_mb,
                      'swap': object_or_dict.flavor.swap,
-                     'vcpus': object_or_dict.flavor.vcpus,
+                     'vcpus': vcpus,
                      'root_gb': (0 if is_bfv else
                                  object_or_dict.flavor.root_gb),
                      'ephemeral_gb': object_or_dict.flavor.ephemeral_gb,

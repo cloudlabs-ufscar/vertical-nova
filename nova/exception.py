@@ -1846,6 +1846,27 @@ class ImageVCPULimitsRangeExceeded(Invalid):
                 'cores=%(flavor_cores)d, threads=%(flavor_threads)d)')
 
 
+class VerticalFlavorInvalid(Invalid):
+    msg_fmt = _("Invalid vertical scaling configuration: %(reason)s")
+
+
+class InstanceNotVertical(Invalid):
+    msg_fmt = _("Instance %(instance_uuid)s does not use a vertical flavor "
+                "(hw:vcpus_max); its vCPUs cannot be changed live.")
+
+
+class VCPUsOutOfRange(Invalid):
+    msg_fmt = _("Requested %(vcpus)d vCPUs is outside the allowed range "
+                "[%(vcpus_min)d, %(vcpus_max)d] for instance "
+                "%(instance_uuid)s.")
+
+
+class VCPUAllocationFailed(NovaException):
+    msg_fmt = _("Unable to change the VCPU allocation of instance "
+                "%(instance_uuid)s to %(vcpus)d: %(reason)s")
+    code = 409
+
+
 class ImageVCPUTopologyRangeExceeded(Invalid):
     msg_fmt = _('Image vCPU topology (sockets=%(image_sockets)d, '
                 'cores=%(image_cores)d, threads=%(image_threads)d) exceeds '

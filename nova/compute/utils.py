@@ -22,6 +22,8 @@ import math
 import socket
 import traceback
 
+from keystoneauth1 import exceptions as ks_exc
+import os_resource_classes as orc
 from oslo_log import log
 from oslo_serialization import jsonutils
 from oslo_utils import excutils
@@ -34,6 +36,7 @@ from nova.compute import task_states
 from nova.compute import vm_states
 import nova.conf
 from nova import exception
+from nova.i18n import _
 from nova import notifications
 from nova.notifications.objects import aggregate as aggregate_notification
 from nova.notifications.objects import base as notification_base
@@ -497,6 +500,110 @@ def notify_about_instance_action(context, instance, host, action, phase=None,
                       'Attempting to proceed with normal operation.', e)
         else:
             raise e
+
+
+@rpc.if_notifications_enabled
+def notify_about_instance_set_vcpus(context, instance, host, phase,
+                                    vcpus_old, vcpus_new, vcpus_max,
+                                    exception=None):
+    """Send versioned notification about a live vCPU change.
+
+    :param instance: the instance whose vCPUs change
+    :param host: the host emitting the notification
+    :param phase: the phase of the action (start, end, error)
+    :param vcpus_old: vCPUs before the change
+    :param vcpus_new: vCPUs requested
+    :param vcpus_max: the live ceiling of the instance (hw:vcpus_max)
+    :param exception: the thrown exception (used in error notifications)
+    """
+    fault, priority = _get_fault_and_priority_from_exception(exception)
+    payload = instance_notification.InstanceActionSetVcpusPayload(
+        context=context,
+        instance=instance,
+        fault=fault,
+        vcpus_old=vcpus_old,
+        vcpus_new=vcpus_new,
+        vcpus_max=vcpus_max)
+    instance_notification.InstanceActionSetVcpusNotification(
+        context=context,
+        priority=priority,
+        publisher=notification_base.NotificationPublisher(
+            host=host, source=fields.NotificationSource.COMPUTE),
+        event_type=notification_base.EventType(
+            object='instance',
+            action=fields.NotificationAction.SET_VCPUS,
+            phase=phase),
+        payload=payload).emit(context)
+
+
+def set_vcpu_allocation(context, reportclient, instance, vcpus):
+    """Set the VCPU allocation of an instance in Placement.
+
+    Changes only the VCPU amount on the resource provider that holds the
+    VCPU of the instance (its compute node), keeping every other resource.
+    Retries once on a consumer generation conflict.
+
+    :param context: nova auth RequestContext
+    :param reportclient: SchedulerReportClient
+    :param instance: the instance (the Placement consumer)
+    :param vcpus: the new VCPU amount
+    :returns: the previous VCPU amount
+    :raises: VCPUAllocationFailed if Placement refuses the change (not
+        enough capacity) or the allocation cannot be read or written
+    """
+    for attempt in (1, 2):
+        try:
+            allocs = reportclient.get_allocs_for_consumer(
+                context, instance.uuid)
+        except (exception.ConsumerAllocationRetrievalFailed,
+                ks_exc.ClientException) as e:
+            raise exception.VCPUAllocationFailed(
+                instance_uuid=instance.uuid, vcpus=vcpus, reason=str(e))
+        allocations = allocs.get('allocations') or {}
+        providers = [rp for rp, alloc in allocations.items()
+                     if orc.VCPU in alloc.get('resources', {})]
+        if len(providers) != 1:
+            raise exception.VCPUAllocationFailed(
+                instance_uuid=instance.uuid, vcpus=vcpus,
+                reason=_('expected one resource provider with VCPU in the '
+                         'allocation, found %d') % len(providers))
+        rp_uuid = providers[0]
+        old = allocations[rp_uuid]['resources'][orc.VCPU]
+        if old == vcpus:
+            return old
+        new_allocations = {
+            rp: {'resources': dict(alloc['resources'])}
+            for rp, alloc in allocations.items()
+        }
+        new_allocations[rp_uuid]['resources'][orc.VCPU] = vcpus
+        payload = {
+            'allocations': new_allocations,
+            'consumer_generation': allocs.get('consumer_generation'),
+            'project_id': allocs.get('project_id') or instance.project_id,
+            'user_id': allocs.get('user_id') or instance.user_id,
+        }
+        try:
+            ok = reportclient.put_allocations(context, instance.uuid, payload)
+        except exception.AllocationUpdateFailed as e:
+            if attempt == 1:
+                LOG.debug('Consumer generation conflict changing the VCPU '
+                          'allocation; retrying once.', instance=instance)
+                continue
+            raise exception.VCPUAllocationFailed(
+                instance_uuid=instance.uuid, vcpus=vcpus, reason=str(e))
+        except exception.PlacementAPIConnectFailure as e:
+            raise exception.VCPUAllocationFailed(
+                instance_uuid=instance.uuid, vcpus=vcpus, reason=str(e))
+        if not ok:
+            raise exception.VCPUAllocationFailed(
+                instance_uuid=instance.uuid, vcpus=vcpus,
+                reason=_('Placement refused the allocation (not enough '
+                         'VCPU capacity on the compute node?)'))
+        LOG.info('VCPU allocation changed from %(old)d to %(new)d on '
+                 'resource provider %(rp)s.',
+                 {'old': old, 'new': vcpus, 'rp': rp_uuid},
+                 instance=instance)
+        return old
 
 
 @rpc.if_notifications_enabled

@@ -571,6 +571,22 @@ trigger_crash_dump = {
     'additionalProperties': False
 }
 
+set_vcpus = {
+    'type': 'object',
+    'properties': {
+        'setVcpus': {
+            'type': 'object',
+            'properties': {
+                'vcpus': parameter_types.positive_integer,
+            },
+            'required': ['vcpus'],
+            'additionalProperties': False,
+        },
+    },
+    'required': ['setVcpus'],
+    'additionalProperties': False,
+}
+
 JOINED_TABLE_QUERY_PARAMS_SERVERS = {
     'block_device_mapping': parameter_types.common_query_param,
     'services': parameter_types.common_query_param,
@@ -1249,6 +1265,23 @@ _server_detail_response_v2100['properties'].update({
 })
 _server_detail_response_v2100['required'].append('scheduler_hints')
 
+_vcpus_fields = {
+    # vertical scaling: vCPUs the server has now, and the live range;
+    # vcpus_max is null for static flavors
+    'vcpus_current': {'type': 'integer', 'minimum': 1},
+    'vcpus_min': {'type': 'integer', 'minimum': 1},
+    'vcpus_max': {'type': ['integer', 'null'], 'minimum': 1},
+}
+_vcpus_required = ['vcpus_current', 'vcpus_min', 'vcpus_max']
+
+_server_response_v2105 = copy.deepcopy(_server_response_v2100)
+_server_response_v2105['properties'].update(_vcpus_fields)
+_server_response_v2105['required'].extend(_vcpus_required)
+
+_server_detail_response_v2105 = copy.deepcopy(_server_detail_response_v2100)
+_server_detail_response_v2105['properties'].update(_vcpus_fields)
+_server_detail_response_v2105['required'].extend(_vcpus_required)
+
 detail_response = {
     'type': 'object',
     'properties': {
@@ -1331,6 +1364,13 @@ detail_response_v2100['properties']['servers']['items'] = {
     ],
 }
 
+detail_response_v2105 = copy.deepcopy(detail_response_v2100)
+detail_response_v2105['properties']['servers']['items'] = {
+    'oneOf': [
+        _server_detail_response_v2105, _server_detail_cell_down_response
+    ],
+}
+
 show_response = {
     'type': 'object',
     'properties': {
@@ -1396,6 +1436,11 @@ show_response_v298['properties']['server'] = {
 show_response_v2100 = copy.deepcopy(show_response_v298)
 show_response_v2100['properties']['server'] = {
     'oneOf': [_server_response_v2100, _server_cell_down_response_v271],
+}
+
+show_response_v2105 = copy.deepcopy(show_response_v2100)
+show_response_v2105['properties']['server'] = {
+    'oneOf': [_server_response_v2105, _server_cell_down_response_v271],
 }
 
 create_response = {
@@ -1768,6 +1813,11 @@ update_response_v2100['properties']['server']['required'].append(
     'scheduler_hints'
 )
 
+update_response_v2105 = copy.deepcopy(update_response_v2100)
+_update_server_v2105 = update_response_v2105['properties']['server']
+_update_server_v2105['properties'].update(_vcpus_fields)
+_update_server_v2105['required'].extend(_vcpus_required)
+
 resize_response = {'type': 'null'}
 
 confirm_resize_response = {'type': 'null'}
@@ -1783,6 +1833,8 @@ start_server_response = {'type': 'null'}
 stop_server_response = {'type': 'null'}
 
 trigger_crash_dump_response = {'type': 'null'}
+
+set_vcpus_response = {'type': 'null'}
 
 create_image_response = {'type': 'null'}
 
@@ -2121,3 +2173,8 @@ rebuild_response_v2100['properties']['server']['properties'].update({
 rebuild_response_v2100['properties']['server']['required'].append(
     'scheduler_hints'
 )
+
+rebuild_response_v2105 = copy.deepcopy(rebuild_response_v2100)
+_rebuild_server_v2105 = rebuild_response_v2105['properties']['server']
+_rebuild_server_v2105['properties'].update(_vcpus_fields)
+_rebuild_server_v2105['required'].extend(_vcpus_required)

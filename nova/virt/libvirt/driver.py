@@ -3541,6 +3541,27 @@ class LibvirtDriver(driver.ComputeDriver):
                 password.convert_password(None, base64.encode_as_text(enc)))
             instance.save()
 
+    def set_vcpus(self, instance, vcpus):
+        """Hotplug/unplug vCPUs of a running instance.
+
+        Changes the live domain and its persistent definition
+        (VIR_DOMAIN_AFFECT_LIVE | VIR_DOMAIN_AFFECT_CONFIG). Nova still
+        regenerates the XML from instance.vcpus on hard reboot, so the
+        caller must persist the new value in the DB.
+
+        Only vCPUs that were hotplugged can be removed: the boot vCPUs
+        (the flavor minimum) stay.
+        """
+        guest = self._host.get_guest(instance)
+        try:
+            guest.set_vcpus(vcpus)
+        except libvirt.libvirtError as ex:
+            msg = (_('Error from libvirt while setting %(vcpus)d vCPUs: '
+                     '[Error Code %(error_code)s] %(ex)s')
+                   % {'vcpus': vcpus, 'error_code': ex.get_error_code(),
+                      'ex': ex})
+            raise exception.InternalError(msg)
+
     def set_admin_password(self, instance, new_pass):
         self._can_set_admin_password(instance.image_meta)
 
@@ -6784,6 +6805,26 @@ class LibvirtDriver(driver.ComputeDriver):
         return GuestNumaConfig(None, guest_cpu_tune, guest_cpu_numa_config,
                                guest_numa_tune)
 
+    @staticmethod
+    def _extend_guest_numa_config_for_vcpus_max(guest_numa_config,
+                                                vcpus_max):
+        """Make the guest NUMA cell hold the hotpluggable vCPUs.
+
+        Vertical flavors are limited to one guest NUMA node (explicit or
+        implicit, e.g. with hugepages). libvirt requires every vCPU up to
+        the maximum to belong to a cell, so the cell declares
+        0-(vcpus_max - 1) instead of 0-(vcpus - 1). The extra vCPUs are not
+        pinned: they float over the host CPUs allowed for the instance.
+        """
+        numa = guest_numa_config.numaconfig
+        if not numa or not numa.cells:
+            return
+        if len(numa.cells) > 1:
+            raise exception.VerticalFlavorInvalid(reason=_(
+                "hw:vcpus_max is not supported with more than one guest "
+                "NUMA node."))
+        numa.cells[0].cpus = set(range(vcpus_max))
+
     def _get_guest_os_type(self):
         """Returns the guest OS type based on virt type."""
         if CONF.libvirt.virt_type == "lxc":
@@ -7746,9 +7787,21 @@ class LibvirtDriver(driver.ComputeDriver):
         # We are using default unit for memory: KiB
         guest.memory = flavor.memory_mb * units.Ki
         guest.vcpus = flavor.vcpus
+        vcpus_max = hardware.get_vcpus_max(flavor, image_meta)
+        if vcpus_max:
+            # Vertical flavor: the domain is defined with room for the
+            # ceiling and boots with the vCPUs persisted in the DB
+            # (instance.vcpus), never below the flavor minimum. This gives
+            # <vcpu current='C'>MAX</vcpu>, i.e. -smp C,maxcpus=MAX.
+            guest.vcpus = vcpus_max
+            guest.vcpus_current = hardware.get_vcpus_current(
+                instance, flavor)
 
         guest_numa_config = self._get_guest_numa_config(
             instance.numa_topology, flavor, image_meta)
+        if vcpus_max:
+            self._extend_guest_numa_config_for_vcpus_max(
+                guest_numa_config, vcpus_max)
 
         guest.cpuset = guest_numa_config.cpuset
         guest.cputune = guest_numa_config.cputune
@@ -10185,6 +10238,11 @@ class LibvirtDriver(driver.ComputeDriver):
         for invalid_trait in invalid_traits:
             LOG.debug("Trait '%s' is not valid; ignoring.", invalid_trait)
             del traits[invalid_trait]
+
+        # Custom trait (not in os-traits): vertical flavors require it, so
+        # they only land on hosts able to hotplug vCPUs.
+        traits[hardware.VCPU_HOTPLUG_TRAIT] = (
+            CONF.libvirt.virt_type in ('kvm', 'qemu'))
 
         self._static_traits = traits
 

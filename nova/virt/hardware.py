@@ -529,6 +529,189 @@ def _score_cpu_topology(topology, wanttopology):
     return score
 
 
+VCPU_HOTPLUG_TRAIT = 'CUSTOM_VCPU_HOTPLUG'
+VCPUS_PLACEMENT_CURRENT = 'current'
+VCPUS_PLACEMENT_MAX = 'max'
+
+
+def _flavor_extra_specs(flavor):
+    if hasattr(flavor, 'obj_attr_is_set') and not flavor.obj_attr_is_set(
+            'extra_specs'):
+        return {}
+    return flavor.extra_specs or {}
+
+
+def _get_flavor_vcpus_max(flavor):
+    value = _flavor_extra_specs(flavor).get('hw:vcpus_max')
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        msg = _("Invalid hw:vcpus_max value %r: it must be an integer.")
+        raise exception.VerticalFlavorInvalid(reason=msg % value)
+
+
+def get_vcpus_max(flavor, image_meta=None):
+    """Return the live vCPU ceiling of a vertical flavor, or None.
+
+    The flavor ``vcpus`` is the minimum: the instance always boots with it,
+    because vCPUs present at boot cannot be unplugged. ``hw:vcpus_max`` is
+    the ceiling for live changes. The image property ``hw_vcpus_max`` can
+    only lower it (an OS without CPU hotplug sets it to the flavor vcpus).
+
+    :param flavor: objects.Flavor
+    :param image_meta: optional objects.ImageMeta
+    :returns: the ceiling (int) if the flavor is vertical, that is, if the
+        effective ceiling is greater than the flavor vcpus; None otherwise.
+    """
+    vcpus_max = _get_flavor_vcpus_max(flavor)
+    if vcpus_max is None:
+        return None
+    if image_meta is not None:
+        image_max = image_meta.properties.get('hw_vcpus_max')
+        if image_max:
+            vcpus_max = min(vcpus_max, image_max)
+    return vcpus_max if vcpus_max > flavor.vcpus else None
+
+
+def get_vcpus_placement_strategy(flavor):
+    """Return how Placement accounts VCPU for a vertical flavor.
+
+    ``current`` (the default, see ``[compute] vcpus_placement_strategy``):
+    the allocation follows the vCPUs the instance has right now. ``max``:
+    the ceiling is allocated for the whole life of the instance.
+    """
+    strategy = _flavor_extra_specs(flavor).get('hw:vcpus_placement')
+    if strategy is None:
+        strategy = CONF.compute.vcpus_placement_strategy
+    return strategy
+
+
+def get_vcpus_allocation(flavor, image_meta=None, vcpus_current=None):
+    """Return the VCPU amount Placement should hold for an instance.
+
+    For static flavors it is ``flavor.vcpus`` as always. For vertical
+    flavors it depends on the strategy: the ceiling (``max``) or the
+    current vCPUs (``current``), clamped to ``[vcpus, vcpus_max]``.
+    """
+    vcpus_max = get_vcpus_max(flavor, image_meta)
+    if not vcpus_max:
+        return flavor.vcpus
+    if get_vcpus_placement_strategy(flavor) == VCPUS_PLACEMENT_MAX:
+        return vcpus_max
+    if vcpus_current is None:
+        return flavor.vcpus
+    return min(max(vcpus_current, flavor.vcpus), vcpus_max)
+
+
+def get_vcpus_current(instance, flavor=None):
+    """Return the vCPUs the instance should have, from the DB record.
+
+    ``instance.vcpus`` holds the vCPUs the instance has right now. It is
+    clamped to the flavor limits so a stale value never produces an
+    invalid domain.
+    """
+    flavor = flavor or instance.flavor
+    if _get_flavor_vcpus_max(flavor) is None:
+        # static flavor: do not even look at the image
+        return flavor.vcpus
+    vcpus_max = get_vcpus_max(flavor, instance.image_meta)
+    if not vcpus_max:
+        return flavor.vcpus
+    current = instance.vcpus if 'vcpus' in instance and instance.vcpus \
+        else flavor.vcpus
+    return min(max(current, flavor.vcpus), vcpus_max)
+
+
+def validate_vertical_flavor(flavor, image_meta=None):
+    """Validate the vertical scaling extra specs of a flavor.
+
+    Checks the rules that need the whole flavor (and image), which the
+    per-key extra spec validators cannot check.
+
+    :raises: exception.VerticalFlavorInvalid
+    """
+    extra_specs = _flavor_extra_specs(flavor)
+    vcpus_max = _get_flavor_vcpus_max(flavor)
+    strategy = extra_specs.get('hw:vcpus_placement')
+    if vcpus_max is None:
+        if strategy is not None:
+            raise exception.VerticalFlavorInvalid(reason=_(
+                "hw:vcpus_placement requires hw:vcpus_max."))
+        return
+
+    if vcpus_max <= flavor.vcpus:
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max (%(max)d) must be greater than the flavor vcpus "
+            "(%(vcpus)d), which is the minimum and boot value.") %
+            {'max': vcpus_max, 'vcpus': flavor.vcpus})
+
+    limit = CONF.compute.max_vcpus_per_instance
+    if limit and vcpus_max > limit:
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max (%(max)d) exceeds [compute] "
+            "max_vcpus_per_instance (%(limit)d).") %
+            {'max': vcpus_max, 'limit': limit})
+
+    if strategy not in (None, VCPUS_PLACEMENT_CURRENT, VCPUS_PLACEMENT_MAX):
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_placement must be 'current' or 'max'."))
+
+    if image_meta is not None:
+        props = image_meta.properties
+    else:
+        props = objects.ImageMetaProps()
+
+    cpu_policy = extra_specs.get('hw:cpu_policy') or props.get(
+        'hw_cpu_policy')
+    if cpu_policy in (fields.CPUAllocationPolicy.DEDICATED,
+                      fields.CPUAllocationPolicy.MIXED):
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max is not supported with dedicated or mixed CPU "
+            "policies (CPU pinning)."))
+
+    if 'resources:PCPU' in extra_specs:
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max is not supported with resources:PCPU."))
+
+    numa_nodes = extra_specs.get('hw:numa_nodes') or props.get(
+        'hw_numa_nodes')
+    try:
+        numa_nodes = int(numa_nodes) if numa_nodes else 1
+    except ValueError:
+        numa_nodes = 1
+    if numa_nodes > 1:
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max is not supported with more than one guest NUMA "
+            "node."))
+
+    # realtime is a flavor-only setting (the image only has the mask)
+    if strutils.bool_from_string(extra_specs.get('hw:cpu_realtime')):
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "hw:vcpus_max is not supported with hw:cpu_realtime."))
+
+    for key in ('hw:cpu_cores', 'hw:cpu_threads'):
+        value = extra_specs.get(key)
+        if value is not None and str(value) != '1':
+            raise exception.VerticalFlavorInvalid(reason=_(
+                "%s must be 1 (or unset) for vertical flavors: every "
+                "hotplugged vCPU is its own socket.") % key)
+    for prop in ('hw_cpu_cores', 'hw_cpu_threads'):
+        value = props.get(prop)
+        if value is not None and value != 1:
+            raise exception.VerticalFlavorInvalid(reason=_(
+                "Image property %s must be 1 (or unset) for vertical "
+                "flavors.") % prop)
+
+    image_max = props.get('hw_vcpus_max')
+    if image_max is not None and image_max < flavor.vcpus:
+        raise exception.VerticalFlavorInvalid(reason=_(
+            "Image property hw_vcpus_max (%(image_max)d) is lower than the "
+            "flavor vcpus (%(vcpus)d).") %
+            {'image_max': image_max, 'vcpus': flavor.vcpus})
+
+
 def get_cpu_topology_constraints(flavor, image_meta):
     """Get the topology constraints declared in flavor or image
 
@@ -810,9 +993,16 @@ def _get_desirable_cpu_topologies(flavor, image_meta, allow_threads=True):
     LOG.debug("Topology preferred %(preferred)s, maximum %(maximum)s",
               {"preferred": preferred, "maximum": maximum})
 
-    possible = _get_possible_cpu_topologies(flavor.vcpus,
-                                            maximum,
-                                            allow_threads)
+    vcpus_max = get_vcpus_max(flavor, image_meta)
+    if vcpus_max:
+        # Vertical flavor: the topology must hold the ceiling and every
+        # hotplugged vCPU is its own socket (1 vCPU granularity).
+        possible = [objects.VirtCPUTopology(
+            sockets=vcpus_max, cores=1, threads=1)]
+    else:
+        possible = _get_possible_cpu_topologies(flavor.vcpus,
+                                                maximum,
+                                                allow_threads)
     LOG.debug("Possible topologies %s", possible)
     desired = _sort_possible_cpu_topologies(possible, preferred)
     LOG.debug("Sorted desired topologies %s", desired)

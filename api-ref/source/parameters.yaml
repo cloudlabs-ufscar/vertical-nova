@@ -6872,6 +6872,19 @@ set_metadata:
   in: body
   required: true
   type: object
+setVcpus:
+  in: body
+  required: true
+  type: object
+  description: |
+    The action to change the vCPUs of a server of a vertical flavor live.
+setVcpus_vcpus:
+  in: body
+  required: true
+  type: integer
+  description: |
+    The absolute number of vCPUs the server must have, between
+    ``vcpus_min`` and ``vcpus_max``.
 share_body:
   description: |
     A dictionary representation of a share attachment containing the fields
@@ -7450,6 +7463,32 @@ vcpus:
   in: body
   required: true
   type: integer
+vcpus_current:
+  description: |
+    The number of vCPUs the server has now. It changes live with the
+    ``setVcpus`` action for servers of a vertical flavor; otherwise it is the
+    flavor ``vcpus``.
+  in: body
+  required: true
+  type: integer
+  min_version: 2.105
+vcpus_max:
+  description: |
+    The maximum number of vCPUs the server can have live: the flavor
+    ``hw:vcpus_max`` extra spec, possibly lowered by the image
+    ``hw_vcpus_max`` property. ``null`` for static flavors.
+  in: body
+  required: true
+  type: integer
+  min_version: 2.105
+vcpus_min:
+  description: |
+    The minimum number of vCPUs of the server: the flavor ``vcpus``, used at
+    boot.
+  in: body
+  required: true
+  type: integer
+  min_version: 2.105
 vcpus_optional:
   description: |
     The number of virtual CPUs that the server uses.

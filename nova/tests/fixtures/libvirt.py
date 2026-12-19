@@ -104,6 +104,8 @@ VIR_DOMAIN_AFFECT_CURRENT = 0
 VIR_DOMAIN_AFFECT_LIVE = 1
 VIR_DOMAIN_AFFECT_CONFIG = 2
 
+VIR_DOMAIN_VCPU_MAXIMUM = 4
+
 VIR_CPU_COMPARE_ERROR = -1
 VIR_CPU_COMPARE_INCOMPATIBLE = 0
 VIR_CPU_COMPARE_IDENTICAL = 1
@@ -953,6 +955,8 @@ def _parse_vcpu_info(element):
     vcpu_info = {}
     vcpu_info['number'] = int(element.text)
     vcpu_info['cpuset'] = element.get('cpuset')
+    current = element.get('current')
+    vcpu_info['current'] = int(current) if current else None
     return vcpu_info
 
 
@@ -1587,6 +1591,32 @@ class Domain(object):
     def setUserPassword(self, user, password, flags=0):
         pass
 
+    def setVcpusFlags(self, nvcpus, flags=0):
+        vcpu = self._def['vcpu']
+        boot = vcpu.get('boot') or vcpu.get('current') or vcpu['number']
+        vcpu.setdefault('boot', boot)
+        if nvcpus > vcpu['number']:
+            raise make_libvirtError(
+                libvirtError,
+                'requested vcpus is greater than max allowable vcpus for '
+                'the live domain: %d > %d' % (nvcpus, vcpu['number']),
+                error_code=VIR_ERR_INVALID_ARG,
+                error_domain=VIR_FROM_DOMAIN)
+        if nvcpus < vcpu['boot']:
+            raise make_libvirtError(
+                libvirtError,
+                'failed to find appropriate hotpluggable vcpus to reach the '
+                'desired target vcpu count',
+                error_code=VIR_ERR_INVALID_ARG,
+                error_domain=VIR_FROM_DOMAIN)
+        vcpu['current'] = nvcpus
+
+    def vcpusFlags(self, flags=0):
+        vcpu = self._def['vcpu']
+        if flags & VIR_DOMAIN_VCPU_MAXIMUM:
+            return vcpu['number']
+        return vcpu.get('current') or vcpu['number']
+
     def XMLDesc(self, flags):
         loader_elems = ['']
         if self._def['os'].get('loader_type'):
@@ -1826,6 +1856,8 @@ class Domain(object):
         vcpuset = ''
         if self._def['vcpu'].get('cpuset'):
             vcpuset = ' cpuset="' + self._def['vcpu']['cpuset'] + '"'
+        if self._def['vcpu'].get('current'):
+            vcpuset += ' current="%d"' % self._def['vcpu']['current']
 
         return '''<domain type='kvm'>
   <name>%(name)s</name>

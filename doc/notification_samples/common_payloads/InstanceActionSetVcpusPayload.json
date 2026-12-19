@@ -1,0 +1,11 @@
+{
+  "$ref": "InstanceActionPayload.json",
+  "nova_object.data": {
+    "task_state": "setting_vcpus",
+    "vcpus_old": 1,
+    "vcpus_new": 2,
+    "vcpus_max": 4
+  },
+  "nova_object.name": "InstanceActionSetVcpusPayload",
+  "nova_object.version": "1.0"
+}

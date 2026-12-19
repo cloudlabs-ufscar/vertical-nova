@@ -70,7 +70,8 @@ class InstancePayload(base.NotificationPayloadBase):
     #              InstancePayload
     # Version 1.8: Added locked_reason field
     # Version 1.9: Add shares related data
-    VERSION = '1.9'
+    # Version 1.10: Add setting_vcpus to the task_state enum
+    VERSION = '1.10'
     fields = {
         'uuid': fields.UUIDField(),
         'user_id': fields.StringField(nullable=True),
@@ -155,7 +156,8 @@ class InstanceActionPayload(InstancePayload):
     #              InstancePayload
     # Version 1.8: Added locked_reason field to InstancePayload
     # Version 1.9: Add shares related data
-    VERSION = '1.9'
+    # Version 1.10: setting_vcpus task_state in InstancePayload
+    VERSION = '1.10'
     fields = {
         'fault': fields.ObjectField('ExceptionPayload', nullable=True),
         'request_id': fields.StringField(nullable=True),
@@ -179,7 +181,8 @@ class InstanceActionVolumePayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.6: Added locked_reason field to InstancePayload
     # Version 1.7: Add shares to InstancePayload
-    VERSION = '1.7'
+    # Version 1.8: setting_vcpus task_state in InstancePayload
+    VERSION = '1.8'
     fields = {
         'volume_id': fields.UUIDField()
     }
@@ -195,7 +198,8 @@ class InstanceActionVolumePayload(InstanceActionPayload):
 @nova_base.NovaObjectRegistry.register_notification
 class InstanceActionSharePayload(InstanceActionPayload):
     # Version 1.0: Initial version
-    VERSION = '1.0'
+    # Version 1.1: setting_vcpus task_state in InstancePayload
+    VERSION = '1.1'
     fields = {
         'share_id': fields.UUIDField(),
     }
@@ -222,7 +226,8 @@ class InstanceActionVolumeSwapPayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.8: Added locked_reason field to InstancePayload
     # Version 1.9: Add shares to InstancePayload
-    VERSION = '1.9'
+    # Version 1.10: setting_vcpus task_state in InstancePayload
+    VERSION = '1.10'
     fields = {
         'old_volume_id': fields.UUIDField(),
         'new_volume_id': fields.UUIDField(),
@@ -259,7 +264,8 @@ class InstanceCreatePayload(InstanceActionPayload):
     #         1.11: Added instance_name to InstanceCreatePayload
     # Version 1.12: Added locked_reason field to InstancePayload
     # Version 1.13: Add shares to InstancePayload
-    VERSION = '1.13'
+    # Version 1.14: setting_vcpus task_state in InstancePayload
+    VERSION = '1.14'
     fields = {
         'keypairs': fields.ListOfObjectsField('KeypairPayload'),
         'tags': fields.ListOfStringsField(),
@@ -294,7 +300,8 @@ class InstanceActionResizePrepPayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.3: Added locked_reason field to InstancePayload
     # Version 1.4: Add shares to InstancePayload
-    VERSION = '1.4'
+    # Version 1.5: setting_vcpus task_state in InstancePayload
+    VERSION = '1.5'
     fields = {
         'new_flavor': fields.ObjectField('FlavorPayload', nullable=True)
     }
@@ -305,6 +312,29 @@ class InstanceActionResizePrepPayload(InstanceActionPayload):
                 instance=instance,
                 fault=fault)
         self.new_flavor = new_flavor
+
+
+@nova_base.NovaObjectRegistry.register_notification
+class InstanceActionSetVcpusPayload(InstanceActionPayload):
+    # No SCHEMA as all the additional fields are calculated
+
+    # Version 1.0: Initial version
+    VERSION = '1.0'
+    fields = {
+        'vcpus_old': fields.IntegerField(),
+        'vcpus_new': fields.IntegerField(),
+        'vcpus_max': fields.IntegerField(nullable=True),
+    }
+
+    def __init__(self, context, instance, fault, vcpus_old, vcpus_new,
+                 vcpus_max):
+        super(InstanceActionSetVcpusPayload, self).__init__(
+                context=context,
+                instance=instance,
+                fault=fault)
+        self.vcpus_old = vcpus_old
+        self.vcpus_new = vcpus_new
+        self.vcpus_max = vcpus_max
 
 
 @nova_base.NovaObjectRegistry.register_notification
@@ -322,7 +352,8 @@ class InstanceUpdatePayload(InstancePayload):
     # Version 1.9: Added locked_reason field to InstancePayload
     # Version 2.0: Remove bandwidth field
     # Version 2.1: Add shares to InstancePayload
-    VERSION = '2.1'
+    # Version 2.2: setting_vcpus task_state in InstancePayload
+    VERSION = '2.2'
     fields = {
         'state_update': fields.ObjectField('InstanceStateUpdatePayload'),
         'audit_period': fields.ObjectField('AuditPeriodPayload'),
@@ -349,7 +380,8 @@ class InstanceActionRescuePayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.3: Added locked_reason field to InstancePayload
     # Version 1.4: Add shares to InstancePayload
-    VERSION = '1.4'
+    # Version 1.5: setting_vcpus task_state in InstancePayload
+    VERSION = '1.5'
     fields = {
         'rescue_image_ref': fields.UUIDField(nullable=True)
     }
@@ -375,7 +407,8 @@ class InstanceActionRebuildPayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.9: Added locked_reason field to InstancePayload
     # Version 1.10: Add shares to InstancePayload
-    VERSION = '1.10'
+    # Version 1.11: setting_vcpus task_state in InstancePayload
+    VERSION = '1.11'
     fields = {
         'trusted_image_certificates': fields.ListOfStringsField(
             nullable=True)
@@ -723,6 +756,18 @@ class InstanceActionResizePrepNotification(base.NotificationBase):
     }
 
 
+@base.notification_sample('instance-set_vcpus-start.json')
+@base.notification_sample('instance-set_vcpus-end.json')
+@nova_base.NovaObjectRegistry.register_notification
+class InstanceActionSetVcpusNotification(base.NotificationBase):
+    # Version 1.0: Initial version
+    VERSION = '1.0'
+
+    fields = {
+        'payload': fields.ObjectField('InstanceActionSetVcpusPayload')
+    }
+
+
 @base.notification_sample('instance-snapshot-start.json')
 @base.notification_sample('instance-snapshot-end.json')
 @nova_base.NovaObjectRegistry.register_notification
@@ -773,7 +818,8 @@ class InstanceActionSnapshotPayload(InstanceActionPayload):
     #              InstancePayload
     # Version 1.9: Added locked_reason field to InstancePayload
     # Version 1.10: Add shares to InstancePayload
-    VERSION = '1.10'
+    # Version 1.11: setting_vcpus task_state in InstancePayload
+    VERSION = '1.11'
     fields = {
         'snapshot_image_id': fields.UUIDField(),
     }
@@ -794,7 +840,8 @@ class InstanceExistsPayload(InstancePayload):
     # Version 1.2: Added locked_reason field to InstancePayload
     # Version 2.0: Remove bandwidth field
     # Version 2.1: Add shares to InstancePayload
-    VERSION = '2.1'
+    # Version 2.2: setting_vcpus task_state in InstancePayload
+    VERSION = '2.2'
     fields = {
         'audit_period': fields.ObjectField('AuditPeriodPayload'),
     }

@@ -15,6 +15,7 @@
 """Utility methods for scheduling."""
 
 import collections
+import contextlib
 import re
 import sys
 from urllib import parse
@@ -170,7 +171,13 @@ class ResourceRequest(object):
 
         if (orc.VCPU not in merged_resources and
                 orc.PCPU not in merged_resources):
-            res_req._add_resource(orc.VCPU, request_spec.vcpus)
+            # Vertical flavors (hw:vcpus_max) may allocate the ceiling
+            # instead of the boot vCPUs, depending on the strategy.
+            res_req._add_resource(
+                orc.VCPU,
+                hardware.get_vcpus_allocation(request_spec.flavor, image)
+                if 'flavor' in request_spec and request_spec.flavor
+                else request_spec.vcpus)
 
         if orc.MEMORY_MB not in merged_resources:
             res_req._add_resource(orc.MEMORY_MB, request_spec.memory_mb)
@@ -197,6 +204,8 @@ class ResourceRequest(object):
         res_req._translate_maxphysaddr_request(request_spec.flavor, image)
 
         res_req._translate_stateless_firmware_request(image)
+
+        res_req._translate_vcpu_hotplug_request(request_spec.flavor, image)
 
         res_req.strip_zeros()
 
@@ -291,6 +300,14 @@ class ResourceRequest(object):
         if trait:
             self._add_trait(trait, 'required')
             LOG.debug("Requiring maxphysaddr support via trait %s.", trait)
+
+    def _translate_vcpu_hotplug_request(self, flavor, image):
+        if not hardware.get_vcpus_max(flavor, image):
+            return
+        # Vertical flavors only go to hosts able to hotplug vCPUs.
+        self._add_trait(hardware.VCPU_HOTPLUG_TRAIT, 'required')
+        LOG.debug("Requiring vCPU hotplug support via trait %s.",
+                  hardware.VCPU_HOTPLUG_TRAIT)
 
     def _translate_stateless_firmware_request(self, image):
         if hardware.get_stateless_firmware_constraint(image):
@@ -644,6 +661,45 @@ def build_request_spec(image, instances, flavor=None):
     # in an object, like datetime fields, so we need to still call to_primitive
     # to recursively serialize the items in the request_spec dict.
     return jsonutils.to_primitive(request_spec)
+
+
+@contextlib.contextmanager
+def request_current_vcpus(request_spec, instance):
+    """Make a move operation claim the vCPUs the instance has now.
+
+    For a vertical flavor with the 'current' Placement strategy, an
+    instance that grew live holds VCPU = instance.vcpus, more than the
+    flavor minimum. When it moves keeping its vCPUs (live migration, cold
+    migration to the same flavor) the destination must claim the same
+    amount. Inside this context the request spec carries an in-memory
+    flavor copy with ``resources:VCPU`` set to that amount; the original
+    flavor is put back on exit, so it is never persisted.
+    """
+    flavor = request_spec.flavor if 'flavor' in request_spec else None
+    amount = None
+    if (flavor is not None and
+            'resources:VCPU' not in (flavor.extra_specs or {}) and
+            hardware.get_vcpus_max(flavor, instance.image_meta) and
+            hardware.get_vcpus_placement_strategy(flavor) ==
+            hardware.VCPUS_PLACEMENT_CURRENT):
+        current = hardware.get_vcpus_current(instance, flavor)
+        if current > flavor.vcpus:
+            amount = current
+    if amount is None:
+        yield
+        return
+
+    override = flavor.obj_clone()
+    override.extra_specs = dict(flavor.extra_specs,
+                                **{'resources:VCPU': str(amount)})
+    LOG.debug('Requesting VCPU=%(amount)d (current vCPUs) instead of the '
+              'flavor minimum %(min)d for the move.',
+              {'amount': amount, 'min': flavor.vcpus}, instance=instance)
+    request_spec.flavor = override
+    try:
+        yield
+    finally:
+        request_spec.flavor = flavor
 
 
 def resources_from_flavor(instance, flavor):

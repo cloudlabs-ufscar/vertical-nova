@@ -35,6 +35,7 @@ from nova.objects import virtual_interface
 from nova.policies import extended_server_attributes as esa_policies
 from nova.policies import servers as servers_policies
 from nova import utils
+from nova.virt import hardware
 
 
 LOG = logging.getLogger(__name__)
@@ -260,7 +261,7 @@ class ViewBuilder(common.ViewBuilder):
                 sched_hints = {}
         return sched_hints
 
-    def show(self, request, instance, extend_address=True,
+    def show(self, request, instance, extend_address=True,  # noqa: C901
              show_extra_specs=None, show_AZ=True, show_config_drive=True,
              show_extended_attr=None, show_host_status=None,
              show_keypair=True, show_srv_usg=True, show_sec_grp=True,
@@ -469,7 +470,27 @@ class ViewBuilder(common.ViewBuilder):
             server['server']['scheduler_hints'] = self._get_scheduler_hints(
                 context, instance, provided_sched_hints)
 
+        if api_version_request.is_supported(request, '2.105'):
+            server['server'].update(self._get_vcpus_info(instance))
+
         return server
+
+    @staticmethod
+    def _get_vcpus_info(instance):
+        """vCPUs the server has now and its live range (vertical scaling).
+
+        vcpus_min is the flavor vcpus (the boot value); vcpus_max is the
+        effective hw:vcpus_max, or None for static flavors.
+        """
+        flavor = instance.flavor
+        vcpus_max = None
+        if 'hw:vcpus_max' in (flavor.extra_specs or {}):
+            vcpus_max = hardware.get_vcpus_max(flavor, instance.image_meta)
+        return {
+            'vcpus_current': hardware.get_vcpus_current(instance, flavor),
+            'vcpus_min': flavor.vcpus,
+            'vcpus_max': vcpus_max,
+        }
 
     def index(self, request, instances, cell_down_support=False):
         """Show a list of servers without many details."""

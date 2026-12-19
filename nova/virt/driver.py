@@ -1629,6 +1629,18 @@ class ComputeDriver(object):
         """
         raise NotImplementedError()
 
+    def set_vcpus(self, instance, vcpus):
+        """Change the number of vCPUs of a running instance, live.
+
+        Only drivers that support vCPU hotplug implement this (libvirt).
+        The instance flavor must be vertical (``hw:vcpus_max``) and the
+        caller has already checked that ``vcpus`` is within the range.
+
+        :param instance: nova.objects.instance.Instance
+        :param vcpus: the absolute number of vCPUs the instance must have
+        """
+        raise NotImplementedError()
+
     def set_admin_password(self, instance, new_pass):
         """Set the root password on the specified instance.
 

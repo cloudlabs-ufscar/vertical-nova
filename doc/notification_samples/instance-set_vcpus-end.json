@@ -1,0 +1,11 @@
+{
+    "event_type": "instance.set_vcpus.end",
+    "payload": {
+        "$ref": "common_payloads/InstanceActionSetVcpusPayload.json#",
+        "nova_object.data": {
+            "task_state": null
+        }
+    },
+    "priority": "INFO",
+    "publisher_id": "nova-compute:compute"
+}

@@ -75,7 +75,8 @@ class EventType(NotificationObject):
     # Version 1.21: PROGRESS added to NotificationPhase enum
     # Version 1.22: SHARE_ATTACH SHARE_DETACH are added to the
     #               NotificationActionField enum
-    VERSION = '1.22'
+    # Version 1.23: SET_VCPUS is added to the NotificationActionField enum
+    VERSION = '1.23'
 
     fields = {
         'object': fields.StringField(nullable=False),

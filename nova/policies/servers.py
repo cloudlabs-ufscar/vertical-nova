@@ -485,6 +485,18 @@ https://bugs.launchpad.net/nova/+bug/1739646 for details.
             }
         ],
         scope_types=['project']),
+    policy.DocumentedRuleDefault(
+        name=SERVERS % 'set_vcpus',
+        check_str=base.PROJECT_MEMBER_OR_ADMIN,
+        description="Change the vCPUs of a server of a vertical flavor "
+                    "(hw:vcpus_max) live, within the flavor limits",
+        operations=[
+            {
+                'method': 'POST',
+                'path': '/servers/{server_id}/action (setVcpus)'
+            }
+        ],
+        scope_types=['project']),
 ]
 
 

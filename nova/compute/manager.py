@@ -40,6 +40,7 @@ import traceback
 from cinderclient import exceptions as cinder_exception
 from cursive import exception as cursive_exception
 from keystoneauth1 import exceptions as keystone_exception
+import os_resource_classes as orc
 import os_traits
 from oslo_log import log as logging
 import oslo_messaging as messaging
@@ -643,7 +644,7 @@ class ComputeVirtAPI(virtapi.VirtAPI):
 class ComputeManager(manager.Manager):
     """Manages the running instances from creation to destruction."""
 
-    target = messaging.Target(version='6.5')
+    target = messaging.Target(version='6.6')
 
     def __init__(self, compute_driver=None, *args, **kwargs):
         """Load configuration options and connect to the hypervisor."""
@@ -3604,6 +3605,101 @@ class ComputeManager(manager.Manager):
             self.host, action=fields.NotificationAction.POWER_ON,
             phase=fields.NotificationPhase.END)
 
+    @wrap_exception()
+    @reverts_task_state
+    @wrap_instance_event(prefix='compute')
+    @wrap_instance_fault
+    def set_vcpus(self, context, instance, vcpus, vcpus_old):
+        """Change the vCPUs of a running instance of a vertical flavor.
+
+        The API has validated the request, checked the quota and, with the
+        'current' Placement strategy, already claimed the VCPU capacity when
+        growing (capacity before action). Here the vCPUs are hot(un)plugged,
+        the new value is persisted in instance.vcpus (the source of truth
+        used to regenerate the domain) and, when shrinking, the capacity is
+        released only after the unplug succeeded.
+        """
+        flavor = instance.flavor
+        vcpus_max = hardware.get_vcpus_max(flavor, instance.image_meta)
+        track = (hardware.get_vcpus_placement_strategy(flavor) ==
+                 hardware.VCPUS_PLACEMENT_CURRENT)
+        LOG.info('Changing vCPUs from %(old)d to %(new)d (max %(max)s).',
+                 {'old': vcpus_old, 'new': vcpus, 'max': vcpus_max},
+                 instance=instance)
+        compute_utils.notify_about_instance_set_vcpus(
+            context, instance, self.host, fields.NotificationPhase.START,
+            vcpus_old, vcpus, vcpus_max)
+
+        try:
+            self.driver.set_vcpus(instance, vcpus)
+        except Exception as e:
+            with excutils.save_and_reraise_exception():
+                LOG.error('Failed to change vCPUs to %(new)d: %(err)s',
+                          {'new': vcpus, 'err': e}, instance=instance)
+                if track and vcpus > vcpus_old:
+                    # Give back the capacity the API claimed for the UP.
+                    self._set_vcpu_allocation_best_effort(
+                        context, instance, vcpus_old)
+                compute_utils.notify_about_instance_set_vcpus(
+                    context, instance, self.host,
+                    fields.NotificationPhase.ERROR,
+                    vcpus_old, vcpus, vcpus_max, exception=e)
+
+        instance.vcpus = vcpus
+        instance.task_state = None
+        instance.save(expected_task_state=[task_states.SETTING_VCPUS])
+
+        if track and vcpus < vcpus_old:
+            # DOWN: release the capacity only after the unplug. If this
+            # fails the instance holds more than it uses, which is safe.
+            self._set_vcpu_allocation_best_effort(context, instance, vcpus)
+
+        compute_utils.notify_about_instance_set_vcpus(
+            context, instance, self.host, fields.NotificationPhase.END,
+            vcpus_old, vcpus, vcpus_max)
+        LOG.info('vCPUs changed to %d.', vcpus, instance=instance)
+
+    def _set_vcpu_allocation_best_effort(self, context, instance, vcpus):
+        try:
+            compute_utils.set_vcpu_allocation(
+                context, self.reportclient, instance, vcpus)
+        except exception.VCPUAllocationFailed as e:
+            LOG.warning('Could not set the VCPU allocation to %(vcpus)d: '
+                        '%(err)s. Run "nova-manage placement audit" or '
+                        'retry the operation to fix it.',
+                        {'vcpus': vcpus, 'err': e}, instance=instance)
+
+    def _reset_vcpus_to_min(self, instance):
+        """The instance is recreated: it boots with the flavor minimum."""
+        if (hardware.get_vcpus_max(instance.flavor, instance.image_meta) and
+                instance.vcpus != instance.flavor.vcpus):
+            LOG.info('Instance is recreated: vCPUs go back from %(cur)d to '
+                     'the flavor minimum %(min)d.',
+                     {'cur': instance.vcpus, 'min': instance.flavor.vcpus},
+                     instance=instance)
+            instance.vcpus = instance.flavor.vcpus
+
+    def _restore_vcpus_from_allocations(self, instance, allocations):
+        """After a resize revert, restore the vCPUs the instance had.
+
+        With the 'current' strategy the reverted allocation (held by the
+        migration while it ran) records the vCPUs the instance had before
+        the move, so the instance keeps them and stays consistent with
+        Placement.
+        """
+        flavor = instance.flavor
+        vcpus_max = hardware.get_vcpus_max(flavor, instance.image_meta)
+        if (not vcpus_max or not allocations or
+                hardware.get_vcpus_placement_strategy(flavor) !=
+                hardware.VCPUS_PLACEMENT_CURRENT):
+            return
+        amounts = [alloc['resources'][orc.VCPU]
+                   for alloc in allocations.values()
+                   if orc.VCPU in alloc.get('resources', {})]
+        if len(amounts) != 1:
+            return
+        instance.vcpus = min(max(amounts[0], flavor.vcpus), vcpus_max)
+
     @messaging.expected_exceptions(NotImplementedError,
                                    exception.TriggerCrashDumpNotSupported,
                                    exception.InstanceNotRunning)
@@ -4199,6 +4295,10 @@ class ComputeManager(manager.Manager):
 
         instance.power_state = self._get_power_state(instance)
         instance.task_state = task_states.REBUILDING
+        if evacuate:
+            # Vertical flavors: the destination allocation was made for the
+            # flavor (minimum) and the guest boots again, so go back to it.
+            self._reset_vcpus_to_min(instance)
         instance.save(expected_task_state=[task_states.REBUILDING])
 
         if evacuate:
@@ -5711,6 +5811,8 @@ class ComputeManager(manager.Manager):
                           {'instance_uuid': instance.uuid,
                            'migration_uuid': migration.uuid})
                 raise
+
+            self._restore_vcpus_from_allocations(instance, source_allocations)
 
             provider_mappings = self._fill_provider_mapping_based_on_allocs(
                 context, source_allocations, request_spec)
@@ -7436,6 +7538,9 @@ class ComputeManager(manager.Manager):
                 phase=fields.NotificationPhase.START, bdms=bdms)
 
         instance.task_state = task_states.SPAWNING
+        # Vertical flavors: the instance is recreated with the flavor
+        # minimum, which is what the scheduler allocated.
+        self._reset_vcpus_to_min(instance)
         instance.save()
 
         block_device_info = self._prep_block_device(context, instance, bdms)

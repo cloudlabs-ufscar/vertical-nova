@@ -208,15 +208,18 @@ class ImageMetaProps(base.NovaObject):
     # Version 1.42: Added 'hw_mem_encryption_model' field
     # Version 1.43: Added 'amd-sev-snp' as an option to hw_mem_encryption_model
     # Version 1.44: Added 'intel-tdx' as an option to hw_mem_encryption_model
+    # Version 1.45: Added 'hw_vcpus_max' field
 
     # NOTE(efried): When bumping this version, the version of
     # ImageMetaPropsPayload must also be bumped. See its docstring for details.
-    VERSION = '1.44'
+    VERSION = '1.45'
 
     def obj_make_compatible(self, primitive, target_version):  # noqa: C901
         super(ImageMetaProps, self).obj_make_compatible(primitive,
                                                         target_version)
         target_version = versionutils.convert_version_to_tuple(target_version)
+        if target_version < (1, 45):
+            primitive.pop('hw_vcpus_max', None)
         if target_version < (1, 44):
             base.raise_on_too_new_values(
                 target_version, primitive,
@@ -371,6 +374,10 @@ class ImageMetaProps(base.NovaObject):
 
         # maximum number of CPU threads per core
         'hw_cpu_max_threads': fields.IntegerField(),
+
+        # maximum number of vCPUs the guest can have live (vertical
+        # scaling); can only lower the flavor hw:vcpus_max
+        'hw_vcpus_max': fields.IntegerField(),
 
         # CPU allocation policy
         'hw_cpu_policy': fields.CPUAllocationPolicyField(),

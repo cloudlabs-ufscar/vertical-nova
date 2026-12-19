@@ -3153,6 +3153,7 @@ class LibvirtConfigGuest(LibvirtConfigObject):
         self.memtune = None
         self.numatune = None
         self.vcpus = 1
+        self.vcpus_current = None
         self.cpuset = None
         self.cpu = None
         self.cputune = None
@@ -3204,9 +3205,12 @@ class LibvirtConfigGuest(LibvirtConfigObject):
         if self.cpuset is not None:
             vcpu = self._text_node("vcpu", self.vcpus)
             vcpu.set("cpuset", hardware.format_cpu_spec(self.cpuset))
-            root.append(vcpu)
         else:
-            root.append(self._text_node("vcpu", self.vcpus))
+            vcpu = self._text_node("vcpu", self.vcpus)
+        if (self.vcpus_current is not None and
+                self.vcpus_current < self.vcpus):
+            vcpu.set("current", str(self.vcpus_current))
+        root.append(vcpu)
 
         if len(self.metadata) > 0:
             metadata = etree.Element("metadata")
@@ -3373,6 +3377,8 @@ class LibvirtConfigGuest(LibvirtConfigObject):
             self.memory = int(xmldoc.text)
         elif xmldoc.tag == 'vcpu':
             self.vcpus = int(xmldoc.text)
+            if xmldoc.get('current') is not None:
+                self.vcpus_current = int(xmldoc.get('current'))
             if xmldoc.get('cpuset') is not None:
                 self.cpuset = hardware.parse_cpu_spec(xmldoc.get('cpuset'))
 

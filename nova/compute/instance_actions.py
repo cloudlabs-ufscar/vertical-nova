@@ -73,6 +73,8 @@ UNLOCK = 'unlock'
 BACKUP = 'createBackup'
 CREATE_IMAGE = 'createImage'
 RESET_STATE = 'resetState'
+# Live change of the vCPUs of an instance of a vertical flavor.
+SET_VCPUS = 'set_vcpus'
 
 # nova-manage instance actions logged to allow operators and users alike to
 # track out of band changes made to their instances.

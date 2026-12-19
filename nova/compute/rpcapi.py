@@ -415,6 +415,7 @@ class ComputeAPI(object):
         * 6.3 - Add delete_attachment parameter to remove_volume_connection
         * 6.4 - Add allow_share() and deny_share()
         * 6.5 - Add 2nd RPC server with new topic 'compute-alt'
+        * 6.6 - Add set_vcpus()
     '''
 
     VERSION_ALIASES = {
@@ -1434,6 +1435,17 @@ class ComputeAPI(object):
                 server=_compute_host(None, instance), version=version)
         return cctxt.call(ctxt, 'set_admin_password',
                           instance=instance, new_pass=new_pass)
+
+    def set_vcpus(self, ctxt, instance, vcpus, vcpus_old):
+        version = '6.6'
+        client = self.router.client(ctxt)
+        if not client.can_send_version(version):
+            raise exception.UnsupportedRPCVersion(
+                api="set_vcpus", required=version)
+        cctxt = client.prepare(
+            server=_compute_host(None, instance), version=version)
+        cctxt.cast(ctxt, 'set_vcpus', instance=instance, vcpus=vcpus,
+                   vcpus_old=vcpus_old)
 
     def set_host_enabled(self, ctxt, host, enabled):
         version = self._ver(ctxt, '5.0')

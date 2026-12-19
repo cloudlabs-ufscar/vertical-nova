@@ -42,6 +42,7 @@ policy_data = """
     "os_compute_api:servers:start": "",
     "os_compute_api:servers:stop": "",
     "os_compute_api:servers:trigger_crash_dump": "",
+    "os_compute_api:servers:set_vcpus": "",
     "os_compute_api:servers:show:host_status": "",
     "os_compute_api:servers:show": "",
     "os_compute_api:servers:show:flavor-extra-specs" : "",
