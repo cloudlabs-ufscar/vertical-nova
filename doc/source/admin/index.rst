@@ -195,6 +195,7 @@ instance for these kind of workloads.
 
    pci-passthrough
    cpu-topologies
+   vertical-scaling
    real-time
    huge-pages
    virtual-gpu
