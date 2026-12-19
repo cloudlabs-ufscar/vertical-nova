@@ -37,7 +37,7 @@ __all__ = [
 
 
 # NOTE(danms): This is the global service version counter
-SERVICE_VERSION = 74
+SERVICE_VERSION = 75
 
 
 # NOTE(danms): This is our SERVICE_VERSION history. The idea is that any
@@ -261,6 +261,9 @@ SERVICE_VERSION_HISTORY = (
     # Version 74: Compute RPC v6.5:
     # Add support for cold migration with shares
     {'compute_rpc': '6.5'},
+    # Version 75: Compute RPC v6.6:
+    # Add set_vcpus() (live vCPU change for vertical flavors)
+    {'compute_rpc': '6.6'},
 )
 
 # This is the version after which we can rely on having a persistent

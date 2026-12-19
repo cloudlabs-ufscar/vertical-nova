@@ -279,6 +279,30 @@ class Guest:
                 )
         return None
 
+    def set_vcpus(self, vcpus, live=True, config=True):
+        """Set the number of vCPUs plugged into the guest.
+
+        :param vcpus: the absolute number of vCPUs
+        :param live: affect the running domain
+        :param config: affect the persistent domain definition
+        """
+        flags = 0
+        flags |= live and libvirt.VIR_DOMAIN_AFFECT_LIVE or 0
+        flags |= config and libvirt.VIR_DOMAIN_AFFECT_CONFIG or 0
+        self._domain.setVcpusFlags(vcpus, flags)
+
+    def get_vcpus_count(self, live=True, maximum=False):
+        """Return the number of vCPUs of the guest.
+
+        :param live: query the running domain (else the persistent config)
+        :param maximum: return the ceiling instead of the current count
+        """
+        flags = (libvirt.VIR_DOMAIN_AFFECT_LIVE if live
+                 else libvirt.VIR_DOMAIN_AFFECT_CONFIG)
+        if maximum:
+            flags |= libvirt.VIR_DOMAIN_VCPU_MAXIMUM
+        return self._domain.vcpusFlags(flags)
+
     def get_vcpus_info(self):
         """Returns virtual cpus information of guest.
 

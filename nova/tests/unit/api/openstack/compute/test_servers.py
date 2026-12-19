@@ -8677,6 +8677,122 @@ class ServersViewBuilderTestV2100(_ServersViewBuilderTest):
             self.request.environ['nova.context'], self.instance.uuid)
 
 
+class ServersViewBuilderTestV2105(_ServersViewBuilderTest):
+    """vcpus_current/vcpus_min/vcpus_max are shown from microversion 2.105."""
+
+    def setUp(self):
+        super().setUp()
+        self.view_builder = views.servers.ViewBuilder()
+        self.request.api_version_request = (
+            api_version_request.APIVersionRequest('2.105'))
+        patcher = mock.patch('nova.objects.RequestSpec.get_by_instance_uuid',
+                             side_effect=exception.RequestSpecNotFound(
+                                 instance_uuid='foo'))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_static_flavor(self):
+        output = self.view_builder.show(self.request, self.instance)
+        server = output['server']
+        self.assertEqual(self.instance.flavor.vcpus, server['vcpus_current'])
+        self.assertEqual(self.instance.flavor.vcpus, server['vcpus_min'])
+        self.assertIsNone(server['vcpus_max'])
+
+    def test_vertical_flavor(self):
+        self.instance.flavor.vcpus = 2
+        self.instance.flavor.extra_specs = {'hw:vcpus_max': '8'}
+        self.instance.vcpus = 5
+        # no image properties limiting the ceiling
+        with mock.patch.object(
+                objects.Instance, 'image_meta', new_callable=mock.PropertyMock,
+                return_value=objects.ImageMeta.from_dict({})):
+            output = self.view_builder.show(self.request, self.instance)
+        server = output['server']
+        self.assertEqual(5, server['vcpus_current'])
+        self.assertEqual(2, server['vcpus_min'])
+        self.assertEqual(8, server['vcpus_max'])
+
+    def test_not_shown_before_2105(self):
+        self.request.api_version_request = (
+            api_version_request.APIVersionRequest('2.104'))
+        output = self.view_builder.show(self.request, self.instance)
+        for key in ('vcpus_current', 'vcpus_min', 'vcpus_max'):
+            self.assertNotIn(key, output['server'])
+
+
+class ServersControllerSetVcpusTest(ControllerTest):
+
+    def setUp(self):
+        super().setUp()
+        self.instance = fakes.stub_instance_obj(None,
+                                                vm_state=vm_states.ACTIVE,
+                                                project_id=self.project_id)
+
+        def fake_get(ctrl, ctxt, uuid):
+            if uuid != FAKE_UUID:
+                raise webob.exc.HTTPNotFound(explanation='fakeout')
+            return self.instance
+
+        self.useFixture(
+            fixtures.MonkeyPatch('nova.api.openstack.compute.servers.'
+                                 'ServersController._get_instance',
+                                 fake_get))
+        self.req = fakes.HTTPRequest.blank(self.path_action % FAKE_UUID)
+        self.req.api_version_request = (
+            api_version_request.APIVersionRequest('2.105'))
+        self.body = {'setVcpus': {'vcpus': 4}}
+
+    @mock.patch.object(compute_api.API, 'set_vcpus')
+    def test_set_vcpus(self, mock_set):
+        ctxt = self.req.environ['nova.context']
+        self.controller._action_set_vcpus(self.req, FAKE_UUID, body=self.body)
+        mock_set.assert_called_once_with(ctxt, self.instance, 4)
+
+    def test_set_vcpus_old_microversion(self):
+        self.req.api_version_request = (
+            api_version_request.APIVersionRequest('2.104'))
+        self.assertRaises(exception.VersionNotFoundForAPIMethod,
+                          self.controller._action_set_vcpus,
+                          self.req, FAKE_UUID, body=self.body)
+
+    def test_set_vcpus_invalid_body(self):
+        for body in ({'setVcpus': {'vcpus': 0}},
+                     {'setVcpus': {'vcpus': 'a'}},
+                     {'setVcpus': {}},
+                     {'setVcpus': {'vcpus': 2, 'extra': 1}}):
+            self.assertRaises(exception.ValidationError,
+                              self.controller._action_set_vcpus,
+                              self.req, FAKE_UUID, body=body)
+
+    def _assert_maps(self, exc, http_exc):
+        with mock.patch.object(compute_api.API, 'set_vcpus',
+                               side_effect=exc):
+            self.assertRaises(http_exc, self.controller._action_set_vcpus,
+                              self.req, FAKE_UUID, body=self.body)
+
+    def test_set_vcpus_error_mapping(self):
+        self._assert_maps(
+            exception.InstanceNotVertical(instance_uuid=FAKE_UUID),
+            webob.exc.HTTPBadRequest)
+        self._assert_maps(
+            exception.VCPUsOutOfRange(vcpus=4, vcpus_min=1, vcpus_max=2,
+                                      instance_uuid=FAKE_UUID),
+            webob.exc.HTTPBadRequest)
+        self._assert_maps(
+            exception.VCPUAllocationFailed(instance_uuid=FAKE_UUID, vcpus=4,
+                                           reason='full'),
+            webob.exc.HTTPConflict)
+        self._assert_maps(exception.OverQuota(overs='cores'),
+                          webob.exc.HTTPConflict)
+        self._assert_maps(
+            exception.InstanceInvalidState(instance_uuid=FAKE_UUID,
+                                           attr='vm_state', state='stopped',
+                                           method='set_vcpus'),
+            webob.exc.HTTPConflict)
+        self._assert_maps(exception.InstanceIsLocked(instance_uuid=FAKE_UUID),
+                          webob.exc.HTTPConflict)
+
+
 class ServersActionsJsonTestV239(test.NoDBTestCase):
 
     def setUp(self):

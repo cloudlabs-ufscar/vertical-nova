@@ -212,6 +212,25 @@ def enforce_num_instances_and_resources(
     return max_count
 
 
+def enforce_vcpus_delta(
+    context: 'nova.context.RequestContext',
+    project_id: str,
+    delta: int,
+) -> None:
+    """Enforce unified limits for a live vCPU increase (vertical scaling).
+
+    :raises: TooManyInstances (an OverQuota) if the VCPU limit is exceeded.
+    """
+    if not limit_utils.use_unified_limits() or delta <= 0:
+        return
+    enforcer = _get_enforcer(context, project_id)
+    try:
+        enforcer.enforce(project_id, {'class:%s' % orc.VCPU: delta})
+    except limit_exceptions.ProjectOverLimit as e:
+        if limit_utils.should_enforce(e):
+            raise exception.TooManyInstances(str(e))
+
+
 def _convert_keys_to_legacy_name(new_dict):
     legacy = {}
     for new_name, old_name in LEGACY_LIMITS.items():

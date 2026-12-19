@@ -1063,7 +1063,8 @@ class LibvirtConnTestCase(test.NoDBTestCase,
             'COMPUTE_VIOMMU_MODEL_INTEL': True,
             'COMPUTE_VIOMMU_MODEL_SMMUV3': True,
             'COMPUTE_VIOMMU_MODEL_VIRTIO': True,
-            'HW_CPU_HYPERTHREADING': True
+            'HW_CPU_HYPERTHREADING': True,
+            'CUSTOM_VCPU_HOTPLUG': True,
         }
 
         static_traits = drvr.static_traits
@@ -1134,7 +1135,8 @@ class LibvirtConnTestCase(test.NoDBTestCase,
             'COMPUTE_VIOMMU_MODEL_AUTO': True,
             'COMPUTE_VIOMMU_MODEL_INTEL': True,
             'COMPUTE_VIOMMU_MODEL_SMMUV3': True,
-            'COMPUTE_VIOMMU_MODEL_VIRTIO': False
+            'COMPUTE_VIOMMU_MODEL_VIRTIO': False,
+            'CUSTOM_VCPU_HOTPLUG': True,
         }
 
         static_traits = drvr.static_traits

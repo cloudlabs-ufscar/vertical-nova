@@ -25,6 +25,7 @@ from nova import exception
 from nova.i18n import _
 from nova.policies import flavor_extra_specs as fes_policies
 from nova import utils
+from nova.virt import hardware
 
 
 @validation.validated
@@ -54,6 +55,14 @@ class FlavorExtraSpecsController(wsgi.Controller):
             if validation_supported:
                 validators.validate(name, value)
 
+    @staticmethod
+    def _check_vertical_flavor(flavor):
+        """Check the rules of hw:vcpus_max that need the whole flavor."""
+        try:
+            hardware.validate_vertical_flavor(flavor)
+        except exception.VerticalFlavorInvalid as e:
+            raise webob.exc.HTTPBadRequest(explanation=e.format_message())
+
     @wsgi.expected_errors(404)
     @validation.query_schema(schema.index_query, '2.1', '2.101')
     @validation.query_schema(schema.index_query_v2102, '2.102')
@@ -80,6 +89,7 @@ class FlavorExtraSpecsController(wsgi.Controller):
         flavor = common.get_flavor(context, flavor_id)
         try:
             flavor.extra_specs = dict(flavor.extra_specs, **specs)
+            self._check_vertical_flavor(flavor)
             flavor.save()
         except exception.FlavorExtraSpecUpdateCreateFailed as e:
             raise webob.exc.HTTPConflict(explanation=e.format_message())
@@ -101,6 +111,7 @@ class FlavorExtraSpecsController(wsgi.Controller):
         flavor = common.get_flavor(context, flavor_id)
         try:
             flavor.extra_specs = dict(flavor.extra_specs, **body)
+            self._check_vertical_flavor(flavor)
             flavor.save()
         except exception.FlavorExtraSpecUpdateCreateFailed as e:
             raise webob.exc.HTTPConflict(explanation=e.format_message())

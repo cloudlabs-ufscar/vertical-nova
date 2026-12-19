@@ -86,6 +86,7 @@ from nova.scheduler.client import report
 from nova.scheduler import utils as scheduler_utils
 from nova import utils
 from nova import version
+from nova.virt import hardware
 from nova.virt.libvirt import machine_type_utils
 from nova.volume import cinder
 
@@ -1909,6 +1910,14 @@ class PlacementCommands(object):
         # on its embedded flavor.
         resources = scheduler_utils.resources_from_flavor(
             instance, instance.flavor)
+        # Vertical flavors: the VCPU allocation follows the vCPUs the
+        # instance has now (instance.vcpus), not the flavor minimum.
+        if (orc.VCPU in resources and
+                'hw:vcpus_max' in (instance.flavor.extra_specs or {}) and
+                hardware.get_vcpus_max(instance.flavor, instance.image_meta)):
+            resources[orc.VCPU] = hardware.get_vcpus_allocation(
+                instance.flavor, instance.image_meta,
+                hardware.get_vcpus_current(instance))
 
         payload = {
             'allocations': {

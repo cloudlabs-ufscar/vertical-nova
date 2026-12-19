@@ -289,6 +289,12 @@ REST_API_VERSION_HISTORY = """REST API Version History:
     * 2.104 - Add support for updating ``pinned_availability_zone`` via
               ``PUT /servers/{server_id}`` to unpin or re-pin a server's
               availability zone.
+    * 2.105 - Add the ``setVcpus`` server action to change the vCPUs of a
+              server of a vertical flavor (``hw:vcpus_max``) live, and the
+              ``vcpus_current``, ``vcpus_min`` and ``vcpus_max`` fields to
+              ``GET /servers/{server_id}``, ``GET /servers/detail``,
+              ``PUT /servers/{server_id}`` and
+              ``POST /servers/{server_id}/action`` (rebuild) responses.
 """
 
 # The minimum and maximum versions of the API supported
@@ -297,7 +303,7 @@ REST_API_VERSION_HISTORY = """REST API Version History:
 # Note(cyeoh): This only applies for the v2.1 API once microversions
 # support is fully merged. It does not affect the V2 API.
 _MIN_API_VERSION = '2.1'
-_MAX_API_VERSION = '2.104'
+_MAX_API_VERSION = '2.105'
 DEFAULT_API_VERSION = _MIN_API_VERSION
 
 # Almost all proxy APIs which are related to network, images and baremetal

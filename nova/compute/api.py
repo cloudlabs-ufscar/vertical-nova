@@ -946,6 +946,7 @@ class API:
         hardware.get_number_of_serial_ports(flavor, image_meta)
         hardware.get_realtime_cpu_constraint(flavor, image_meta)
         hardware.get_cpu_topology_constraints(flavor, image_meta)
+        hardware.validate_vertical_flavor(flavor, image_meta)
         hardware.get_vif_multiqueue_constraint(flavor, image_meta)
         if validate_numa:
             hardware.numa_get_constraints(flavor, image_meta)
@@ -5000,6 +5001,105 @@ class API:
         self.compute_rpcapi.set_admin_password(context,
                                                instance=instance,
                                                new_pass=password)
+
+    @check_instance_lock
+    @check_instance_state(vm_state=[vm_states.ACTIVE], task_state=[None])
+    def set_vcpus(self, context, instance, vcpus):
+        """Change the vCPUs of an instance of a vertical flavor, live.
+
+        The flavor ``vcpus`` is the minimum and ``hw:vcpus_max`` the
+        maximum. Growing checks the ``cores`` quota and, with the 'current'
+        Placement strategy, claims the extra VCPU in Placement *before* the
+        compute host hotplugs anything, so a full host fails here with
+        VCPUAllocationFailed (HTTP 409) without touching the guest.
+        Shrinking releases the capacity on the compute host after the
+        unplug.
+
+        :param context: Nova auth context.
+        :param instance: Nova instance object.
+        :param vcpus: the absolute number of vCPUs requested.
+        :raises: InstanceNotVertical, VCPUsOutOfRange, VerticalFlavorInvalid,
+            OverQuota, VCPUAllocationFailed, InstanceInvalidState
+        """
+        flavor = instance.flavor
+        image_meta = instance.image_meta
+        vcpus_max = hardware.get_vcpus_max(flavor, image_meta)
+        if not vcpus_max:
+            raise exception.InstanceNotVertical(instance_uuid=instance.uuid)
+        hardware.validate_vertical_flavor(flavor, image_meta)
+        if not flavor.vcpus <= vcpus <= vcpus_max:
+            raise exception.VCPUsOutOfRange(
+                vcpus=vcpus, vcpus_min=flavor.vcpus, vcpus_max=vcpus_max,
+                instance_uuid=instance.uuid)
+
+        current = hardware.get_vcpus_current(instance, flavor)
+        track = (hardware.get_vcpus_placement_strategy(flavor) ==
+                 hardware.VCPUS_PLACEMENT_CURRENT)
+
+        # Taking the task state first serializes concurrent requests for
+        # the same instance (UnexpectedTaskStateError -> 409).
+        instance.task_state = task_states.SETTING_VCPUS
+        instance.save(expected_task_state=[None])
+        try:
+            if vcpus > current:
+                self._check_quota_for_vcpus(context, instance,
+                                            vcpus - current)
+                if track:
+                    compute_utils.set_vcpu_allocation(
+                        context, self.placementclient, instance, vcpus)
+        except Exception:
+            with excutils.save_and_reraise_exception():
+                instance.task_state = None
+                instance.save(
+                    expected_task_state=[task_states.SETTING_VCPUS])
+
+        self._record_action_start(context, instance,
+                                  instance_actions.SET_VCPUS)
+        try:
+            self.compute_rpcapi.set_vcpus(
+                context, instance=instance, vcpus=vcpus, vcpus_old=current)
+        except Exception:
+            with excutils.save_and_reraise_exception():
+                if vcpus > current and track:
+                    try:
+                        compute_utils.set_vcpu_allocation(
+                            context, self.placementclient, instance,
+                            current)
+                    except exception.VCPUAllocationFailed:
+                        LOG.exception('Failed to give back the VCPU '
+                                      'allocation.', instance=instance)
+                instance.task_state = None
+                instance.save(
+                    expected_task_state=[task_states.SETTING_VCPUS])
+
+    @staticmethod
+    def _check_quota_for_vcpus(context, instance, delta):
+        """Check the cores quota for a live vCPU increase of ``delta``."""
+        project_id, user_id = quotas_obj.ids_from_instance(context, instance)
+        placement_limits.enforce_vcpus_delta(context, project_id, delta)
+        if limit_utils.use_unified_limits():
+            return
+        try:
+            objects.Quotas.check_deltas(context, {'cores': delta},
+                                        project_id, user_id=user_id,
+                                        check_project_id=project_id,
+                                        check_user_id=user_id)
+        except exception.OverQuota as exc:
+            quotas = exc.kwargs['quotas']
+            overs = exc.kwargs['overs']
+            usages = exc.kwargs['usages']
+            deltas = {'cores': delta}
+            headroom = compute_utils.get_headroom(quotas, usages, deltas)
+            (overs, reqs, total_alloweds,
+             useds) = compute_utils.get_over_quota_detail(
+                 headroom, overs, quotas, deltas)
+            LOG.info("%(overs)s quota exceeded for %(pid)s, tried to add "
+                     "%(delta)d vCPUs", {'overs': overs, 'pid': project_id,
+                                         'delta': delta},
+                     instance=instance)
+            raise exception.TooManyInstances(overs=overs, req=reqs,
+                                             used=useds,
+                                             allowed=total_alloweds)
 
     @check_instance_host()
     @reject_instance_state(

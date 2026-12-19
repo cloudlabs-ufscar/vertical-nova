@@ -154,7 +154,8 @@ class ServersController(wsgi.Controller):
     @validation.response_body_schema(schema.detail_response_v290, '2.90', '2.95')  # noqa: E501
     @validation.response_body_schema(schema.detail_response_v296, '2.96', '2.97')  # noqa: E501
     @validation.response_body_schema(schema.detail_response_v298, '2.98', '2.99')  # noqa: E501
-    @validation.response_body_schema(schema.detail_response_v2100, '2.100')
+    @validation.response_body_schema(schema.detail_response_v2100, '2.100', '2.104')  # noqa: E501
+    @validation.response_body_schema(schema.detail_response_v2105, '2.105')
     def detail(self, req):
         """Returns a list of server details for a given user."""
         context = req.environ['nova.context']
@@ -494,7 +495,8 @@ class ServersController(wsgi.Controller):
     @validation.response_body_schema(schema.show_response_v290, '2.90', '2.95')
     @validation.response_body_schema(schema.show_response_v296, '2.96', '2.97')
     @validation.response_body_schema(schema.show_response_v298, '2.98', '2.99')
-    @validation.response_body_schema(schema.show_response_v2100, '2.100')
+    @validation.response_body_schema(schema.show_response_v2100, '2.100', '2.104')  # noqa: E501
+    @validation.response_body_schema(schema.show_response_v2105, '2.105')
     def show(self, req, id):
         """Returns server details by server id."""
         context = req.environ['nova.context']
@@ -974,7 +976,8 @@ class ServersController(wsgi.Controller):
     @validation.response_body_schema(schema.update_response_v275, '2.75', '2.95')  # noqa: E501
     @validation.response_body_schema(schema.update_response_v296, '2.96', '2.97')  # noqa: E501
     @validation.response_body_schema(schema.update_response_v298, '2.98', '2.99')  # noqa: E501
-    @validation.response_body_schema(schema.update_response_v2100, '2.100')
+    @validation.response_body_schema(schema.update_response_v2100, '2.100', '2.104')  # noqa: E501
+    @validation.response_body_schema(schema.update_response_v2105, '2.105')
     def update(self, req, id, body):
         """Update server then pass on to version-specific controller."""
 
@@ -1260,7 +1263,8 @@ class ServersController(wsgi.Controller):
     @validation.response_body_schema(schema.rebuild_response_v275, '2.75', '2.95')  # noqa: E501
     @validation.response_body_schema(schema.rebuild_response_v296, '2.96', '2.97')  # noqa: E501
     @validation.response_body_schema(schema.rebuild_response_v298, '2.98', '2.99')  # noqa: E501
-    @validation.response_body_schema(schema.rebuild_response_v2100, '2.100')
+    @validation.response_body_schema(schema.rebuild_response_v2100, '2.100', '2.104')  # noqa: E501
+    @validation.response_body_schema(schema.rebuild_response_v2105, '2.105')
     def _rebuild(self, req, id, body):
         """Rebuild an instance with the given attributes."""
         rebuild_dict = body['rebuild']
@@ -1594,6 +1598,36 @@ class ServersController(wsgi.Controller):
         except exception.InstanceInvalidState as state_error:
             common.raise_http_conflict_for_instance_invalid_state(
                 state_error, 'trigger_crash_dump', id
+            )
+
+    @wsgi.api_version("2.105")
+    @wsgi.response(202)
+    @wsgi.expected_errors((400, 403, 404, 409))
+    @wsgi.action('setVcpus')
+    @validation.schema(schema.set_vcpus)
+    @validation.response_body_schema(schema.set_vcpus_response)
+    def _action_set_vcpus(self, req, id, body):
+        """Change the vCPUs of a server of a vertical flavor, live."""
+        context = req.environ['nova.context']
+        instance = self._get_instance(context, id)
+        context.can(server_policies.SERVERS % 'set_vcpus',
+                    target={'user_id': instance.user_id,
+                            'project_id': instance.project_id})
+        vcpus = body['setVcpus']['vcpus']
+        try:
+            self.compute_api.set_vcpus(context, instance, vcpus)
+        except (exception.InstanceNotVertical,
+                exception.VCPUsOutOfRange,
+                exception.VerticalFlavorInvalid) as e:
+            raise webob.exc.HTTPBadRequest(explanation=e.format_message())
+        except (exception.OverQuota,
+                exception.VCPUAllocationFailed,
+                exception.InstanceIsLocked,
+                exception.UnexpectedTaskStateError) as e:
+            raise webob.exc.HTTPConflict(explanation=e.format_message())
+        except exception.InstanceInvalidState as state_error:
+            common.raise_http_conflict_for_instance_invalid_state(
+                state_error, 'setVcpus', id
             )
 
 

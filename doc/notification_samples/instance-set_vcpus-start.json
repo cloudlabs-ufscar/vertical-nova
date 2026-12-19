@@ -1,0 +1,6 @@
+{
+    "event_type": "instance.set_vcpus.start",
+    "payload": {"$ref":"common_payloads/InstanceActionSetVcpusPayload.json#"},
+    "priority": "INFO",
+    "publisher_id": "nova-compute:compute"
+}

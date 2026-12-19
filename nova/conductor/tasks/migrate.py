@@ -10,6 +10,8 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import contextlib
+
 from oslo_log import log as logging
 from oslo_serialization import jsonutils
 
@@ -339,9 +341,19 @@ class MigrationTask(base.TaskBase):
             host_list=self.host_list)
 
     def _schedule(self):
-        selection_lists = self.query_client.select_destinations(
-            self.context, self.request_spec, [self.instance.uuid],
-            return_objects=True, return_alternates=True)
+        if self.flavor.id == self.instance.flavor.id:
+            # Cold migration (same flavor) of a vertical flavor: the
+            # instance keeps its current vCPUs (instance.vcpus), so the
+            # destination claims them, not the flavor minimum. A resize
+            # starts the new flavor at its minimum instead.
+            vcpus_ctx = scheduler_utils.request_current_vcpus(
+                self.request_spec, self.instance)
+        else:
+            vcpus_ctx = contextlib.nullcontext()
+        with vcpus_ctx:
+            selection_lists = self.query_client.select_destinations(
+                self.context, self.request_spec, [self.instance.uuid],
+                return_objects=True, return_alternates=True)
         # Since there is only ever one instance to migrate per call, we
         # just need the first returned element.
         selection_list = selection_lists[0]

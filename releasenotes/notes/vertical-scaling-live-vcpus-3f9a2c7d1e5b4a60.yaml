@@ -1,0 +1,36 @@
+---
+features:
+  - |
+    Vertical scaling of vCPUs (live vCPU hotplug) for the libvirt driver.
+    A flavor is *vertical* when its new ``hw:vcpus_max`` extra spec is
+    greater than its ``vcpus``: instances boot with ``vcpus`` (the minimum)
+    and can change their vCPUs live, up to ``hw:vcpus_max``, with the new
+    ``setVcpus`` server action of compute API microversion 2.105. Server
+    responses at 2.105 also include ``vcpus_current``, ``vcpus_min`` and
+    ``vcpus_max``. The image property ``hw_vcpus_max`` can only lower the
+    flavor maximum. Each change is recorded as the ``set_vcpus`` instance
+    action and emits the ``instance.set_vcpus.start/end/error`` versioned
+    notifications. Libvirt compute nodes report the
+    ``CUSTOM_VCPU_HOTPLUG`` trait, which vertical flavors require.
+  - |
+    Placement accounting of vertical flavors is chosen per flavor with
+    ``hw:vcpus_placement`` (``current`` or ``max``) or globally with the
+    new ``[compute] vcpus_placement_strategy`` option (default
+    ``current``). With ``current`` the VCPU allocation follows the vCPUs
+    the instance has: capacity is claimed before growing (the action fails
+    with HTTP 409 if the host is full) and released after shrinking. With
+    ``max`` the maximum is allocated for the whole life of the instance.
+    The new ``[compute] max_vcpus_per_instance`` option caps
+    ``hw:vcpus_max``.
+upgrade:
+  - |
+    The compute RPC API is now 6.6 (``set_vcpus``) and the service version
+    75. Upgrade all compute services before allowing microversion 2.105;
+    older computes refuse the action.
+other:
+  - |
+    Vertical flavors cannot be combined with CPU pinning (dedicated or
+    mixed policies, ``resources:PCPU``), realtime, more than one guest NUMA
+    node, or ``hw:cpu_cores``/``hw:cpu_threads`` other than 1. The guest
+    operating system must bring hotplugged vCPUs online, for example with
+    a udev rule.

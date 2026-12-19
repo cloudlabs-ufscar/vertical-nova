@@ -541,9 +541,13 @@ class LiveMigrationTask(base.TaskBase):
             self._check_not_over_max_retries(attempted_hosts)
             request_spec.ignore_hosts = attempted_hosts
             try:
-                selection_lists = self.query_client.select_destinations(
-                        self.context, request_spec, [self.instance.uuid],
-                        return_objects=True, return_alternates=False)
+                # Vertical flavors: the guest keeps its plugged vCPUs, so
+                # the destination claims them, not the flavor minimum.
+                with scheduler_utils.request_current_vcpus(
+                        request_spec, self.instance):
+                    selection_lists = self.query_client.select_destinations(
+                            self.context, request_spec, [self.instance.uuid],
+                            return_objects=True, return_alternates=False)
                 # We only need the first item in the first list, as there is
                 # only one instance, and we don't care about any alternates.
                 selection = selection_lists[0][0]

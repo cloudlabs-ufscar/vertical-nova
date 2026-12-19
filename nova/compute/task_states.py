@@ -117,6 +117,9 @@ SHELVING_OFFLOADING = fields.InstanceTaskState.SHELVING_OFFLOADING
 # possible task states during unshelve()
 UNSHELVING = fields.InstanceTaskState.UNSHELVING
 
+# possible task states during set_vcpus() (vertical scaling)
+SETTING_VCPUS = fields.InstanceTaskState.SETTING_VCPUS
+
 ALLOW_REBOOT = [None, REBOOTING, REBOOT_PENDING, REBOOT_STARTED, RESUMING,
                 REBOOTING_HARD, UNPAUSING, PAUSING, SUSPENDING]
 

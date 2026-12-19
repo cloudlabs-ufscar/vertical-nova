@@ -770,6 +770,37 @@ Possible values:
 ]
 
 compute_group_opts = [
+    cfg.IntOpt('max_vcpus_per_instance',
+        default=0,
+        min=0,
+        help="""
+Maximum value accepted for the ``hw:vcpus_max`` flavor extra spec.
+
+``hw:vcpus_max`` defines the ceiling of vCPUs an instance of a vertical
+flavor can have at runtime (the flavor ``vcpus`` is the minimum, used at
+boot). This option bounds that ceiling for the whole cloud.
+
+Possible values:
+
+* 0: no limit other than the hypervisor's own.
+* Any positive integer.
+"""),
+    cfg.StrOpt('vcpus_placement_strategy',
+        default='current',
+        choices=[
+            ('current', 'Allocate in Placement the vCPUs the instance has '
+                        'right now; the allocation follows every live '
+                        'change (capacity is claimed before growing and '
+                        'released after shrinking).'),
+            ('max', 'Allocate ``hw:vcpus_max`` in Placement for the whole '
+                    'life of the instance; live changes never touch '
+                    'Placement.'),
+        ],
+        help="""
+Default Placement strategy for instances of vertical flavors.
+
+Can be overridden per flavor with the ``hw:vcpus_placement`` extra spec.
+"""),
     cfg.IntOpt('consecutive_build_service_disable_threshold',
         default=10,
         help="""

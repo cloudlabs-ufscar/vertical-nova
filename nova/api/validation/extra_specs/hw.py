@@ -318,6 +318,39 @@ cpu_topology_validators = [
         },
     ),
     base.ExtraSpecValidator(
+        name='hw:vcpus_max',
+        description=(
+            'The maximum number of vCPUs an instance of this flavor can have '
+            'at runtime. The flavor ``vcpus`` is the minimum: the number of '
+            'vCPUs the instance boots with. Must be greater than the flavor '
+            '``vcpus``. Incompatible with CPU pinning, multiple NUMA nodes '
+            'and realtime. Only supported by the libvirt virt driver. '
+        ),
+        value={
+            'type': int,
+            'description': 'The maximum number of vCPUs',
+            'min': 2,
+        },
+    ),
+    base.ExtraSpecValidator(
+        name='hw:vcpus_placement',
+        description=(
+            'How Placement accounts the VCPU of instances of a vertical '
+            'flavor (``hw:vcpus_max``): ``current`` allocates the vCPUs the '
+            'instance has now and follows every live change; ``max`` '
+            'allocates ``hw:vcpus_max`` for the whole life of the instance. '
+            'Defaults to ``[compute] vcpus_placement_strategy``.'
+        ),
+        value={
+            'type': str,
+            'description': 'The VCPU allocation strategy',
+            'enum': [
+                'current',
+                'max',
+            ],
+        },
+    ),
+    base.ExtraSpecValidator(
         name='hw:cpu_max_sockets',
         description=(
             'The max number of virtual CPU sockets to emulate in the '
