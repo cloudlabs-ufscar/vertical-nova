@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+#    Licensed under the Apache License, Version 2.0 (the "License"); you may
+#    not use this file except in compliance with the License. You may obtain
+#    a copy of the License at
+#
+#         http://www.apache.org/licenses/LICENSE-2.0
+#
+#    Unless required by applicable law or agreed to in writing, software
+#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+#    License for the specific language governing permissions and limitations
+#    under the License.
+
+"""Command line client for vertical scaling (live vCPU change).
+
+python-openstackclient does not know the ``setVcpus`` server action nor the
+``vcpus_current``/``vcpus_min``/``vcpus_max`` fields of compute API
+microversion 2.105, so this small client talks to the API directly through
+openstacksdk. It reads the usual credentials: ``source openrc`` (OS_*
+variables) or ``--os-cloud`` / ``OS_CLOUD`` with clouds.yaml.
+
+Examples::
+
+    vertical-vcpus list --all-projects
+    vertical-vcpus show my-server
+    vertical-vcpus set my-server 4 --wait
+    vertical-vcpus flavor-create m1.vertical --min 2 --max 8 --ram 2048 \\
+        --disk 10
+"""
+
+import argparse
+import json
+import sys
+import time
+
+MICROVERSION = '2.105'
+FIELDS = ('vcpus_current', 'vcpus_min', 'vcpus_max')
+
+
+class CliError(Exception):
+    pass
+
+
+def _connect(args):
+    try:
+        import openstack
+    except ImportError:
+        raise CliError('openstacksdk is required (pip install openstacksdk)')
+    kwargs = {}
+    if args.os_cloud:
+        kwargs['cloud'] = args.os_cloud
+    return openstack.connect(**kwargs)
+
+
+def _request(conn, method, url, **kwargs):
+    # Raw requests through the SDK proxy do not raise on HTTP errors.
+    resp = getattr(conn.compute, method)(
+        url, microversion=MICROVERSION, **kwargs)
+    if resp.status_code >= 400:
+        detail = resp.text
+        try:
+            body = json.loads(detail)  # noqa: N324
+            detail = next(iter(body.values()))['message']
+        except Exception:
+            pass
+        raise CliError('HTTP %s: %s' % (resp.status_code, detail))
+    return resp
+
+
+def _find_server(conn, name_or_id):
+    server = conn.compute.find_server(name_or_id, ignore_missing=True,
+                                      all_projects=True)
+    if server is None:
+        raise CliError('server %s not found' % name_or_id)
+    return server.id
+
+
+def _get_server(conn, server_id):
+    return _request(conn, 'get', '/servers/%s' % server_id).json()['server']
+
+
+def _check_microversion(server):
+    if 'vcpus_current' not in server:
+        raise CliError('the compute API does not support microversion %s '
+                       '(vertical scaling)' % MICROVERSION)
+
+
+def _row(server):
+    vmax = server.get('vcpus_max')
+    return {
+        'id': server['id'],
+        'name': server.get('name'),
+        'status': server.get('status'),
+        'task_state': server.get('OS-EXT-STS:task_state'),
+        'vcpus_current': server.get('vcpus_current'),
+        'vcpus_min': server.get('vcpus_min'),
+        'vcpus_max': vmax,
+        'vertical': vmax is not None,
+    }
+
+
+def _print_table(rows, columns):
+    widths = {c: max([len(c)] + [len(str(r[c])) for r in rows])
+              for c in columns}
+    print('  '.join(c.ljust(widths[c]) for c in columns))
+    print('  '.join('-' * widths[c] for c in columns))
+    for r in rows:
+        print('  '.join(str(r[c]).ljust(widths[c]) for c in columns))
+
+
+def _output(args, data, columns=None):
+    if args.format == 'json':
+        print(json.dumps(data, indent=2))  # noqa: N324
+    elif isinstance(data, list):
+        _print_table(data, columns)
+    else:
+        width = max(len(k) for k in data)
+        for key, value in data.items():
+            print('%s  %s' % (key.ljust(width), value))
+
+
+def cmd_list(conn, args):
+    query = '?all_tenants=1' if args.all_projects else ''
+    servers = _request(conn, 'get', '/servers/detail' + query).json()
+    rows = [_row(s) for s in servers['servers']]
+    if rows:
+        _check_microversion(servers['servers'][0])
+    if args.vertical:
+        rows = [r for r in rows if r['vertical']]
+    _output(args, rows, ['id', 'name', 'status', 'task_state',
+                         'vcpus_current', 'vcpus_min', 'vcpus_max'])
+
+
+def cmd_show(conn, args):
+    server = _get_server(conn, _find_server(conn, args.server))
+    _check_microversion(server)
+    _output(args, _row(server))
+
+
+def _last_set_vcpus_action(conn, server_id, request_id):
+    try:
+        action = _request(conn, 'get', '/servers/%s/os-instance-actions/%s'
+                          % (server_id, request_id)).json()
+    except CliError:
+        return None
+    return action.get('instanceAction')
+
+
+def cmd_set(conn, args):
+    server_id = _find_server(conn, args.server)
+    before = _get_server(conn, server_id)
+    _check_microversion(before)
+    resp = _request(conn, 'post', '/servers/%s/action' % server_id,
+                    json={'setVcpus': {'vcpus': args.vcpus}})
+    request_id = resp.headers.get('x-openstack-request-id')
+    print('accepted: %s -> %d vCPUs (request %s)'
+          % (before['vcpus_current'], args.vcpus, request_id))
+    if not args.wait:
+        return
+
+    deadline = time.time() + args.timeout
+    while True:
+        server = _get_server(conn, server_id)
+        if not server.get('OS-EXT-STS:task_state'):
+            break
+        if time.time() > deadline:
+            raise CliError('timed out waiting for the change')
+        time.sleep(1)
+    if server['vcpus_current'] != args.vcpus:
+        action = _last_set_vcpus_action(conn, server_id, request_id) or {}
+        events = action.get('events') or [{}]
+        raise CliError('the change failed (instance action result: %s); '
+                       'see "openstack server event show %s %s"'
+                       % (events[-1].get('result'), server_id, request_id))
+    print('done: %d vCPUs' % server['vcpus_current'])
+
+
+def cmd_flavor_create(conn, args):
+    if args.max <= args.min:
+        raise CliError('--max must be greater than --min')
+    body = {'flavor': {'name': args.name, 'vcpus': args.min,
+                       'ram': args.ram, 'disk': args.disk,
+                       'os-flavor-access:is_public': not args.private}}
+    if args.id:
+        body['flavor']['id'] = args.id
+    flavor = _request(conn, 'post', '/flavors', json=body).json()['flavor']
+    specs = {'hw:vcpus_max': str(args.max)}
+    if args.placement:
+        specs['hw:vcpus_placement'] = args.placement
+    try:
+        _request(conn, 'post', '/flavors/%s/os-extra_specs' % flavor['id'],
+                 json={'extra_specs': specs})
+    except CliError:
+        # never leave a "half vertical" flavor behind
+        _request(conn, 'delete', '/flavors/%s' % flavor['id'])
+        raise
+    _output(args, {'id': flavor['id'], 'name': flavor['name'],
+                   'vcpus_min': args.min, 'vcpus_max': args.max,
+                   'ram': args.ram, 'disk': args.disk,
+                   'placement': args.placement or 'default',
+                   'public': not args.private})
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog='vertical-vcpus',
+        description='Live vCPU changes for servers of vertical flavors '
+                    '(compute API microversion %s).' % MICROVERSION)
+    parser.add_argument('--os-cloud', help='cloud name in clouds.yaml '
+                        '(default: OS_CLOUD or the OS_* variables)')
+    parser.add_argument('-f', '--format', choices=('table', 'json'),
+                        default='table')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    p = sub.add_parser('list', help='list servers with their vCPUs')
+    p.add_argument('--all-projects', action='store_true')
+    p.add_argument('--vertical', action='store_true',
+                   help='only servers of vertical flavors')
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser('show', help='show the vCPUs of a server')
+    p.add_argument('server', help='server name or ID')
+    p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser('set', help='change the vCPUs of a server live')
+    p.add_argument('server', help='server name or ID')
+    p.add_argument('vcpus', type=int, help='absolute number of vCPUs')
+    p.add_argument('--wait', action='store_true',
+                   help='wait until the change is done (or failed)')
+    p.add_argument('--timeout', type=int, default=120,
+                   help='seconds to wait with --wait (default 120)')
+    p.set_defaults(func=cmd_set)
+
+    p = sub.add_parser('flavor-create', help='create a vertical flavor')
+    p.add_argument('name')
+    p.add_argument('--min', type=int, required=True,
+                   help='minimum vCPUs (the flavor vcpus, used at boot)')
+    p.add_argument('--max', type=int, required=True,
+                   help='maximum vCPUs live (hw:vcpus_max)')
+    p.add_argument('--ram', type=int, required=True, help='RAM in MiB')
+    p.add_argument('--disk', type=int, default=0, help='root disk in GiB')
+    p.add_argument('--placement', choices=('current', 'max'),
+                   help='hw:vcpus_placement (default: nova.conf)')
+    p.add_argument('--private', action='store_true',
+                   help='create a private flavor')
+    p.add_argument('--id', help='flavor ID (default: generated)')
+    p.set_defaults(func=cmd_flavor_create)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        args.func(_connect(args), args)
+    except CliError as e:
+        print('error: %s' % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
