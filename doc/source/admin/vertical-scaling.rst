@@ -64,6 +64,16 @@ With compute API microversion 2.105:
        -d '{"setVcpus": {"vcpus": 4}}' \
        $COMPUTE_URL/servers/$SERVER_ID/action
 
+Or with the command line client shipped in this repository (the
+python-openstackclient does not know the action):
+
+.. code-block:: console
+
+   $ tools/vertical-vcpus set my-server 4 --wait
+   $ tools/vertical-vcpus show my-server
+   $ tools/vertical-vcpus list --all-projects --vertical
+   $ tools/vertical-vcpus flavor-create m1.vertical --min 2 --max 8 --ram 2048
+
 In Horizon use the *Change vCPUs* instance action. ``GET /servers/{id}``
 returns ``vcpus_current``, ``vcpus_min`` and ``vcpus_max``. Every change is
 recorded as the ``set_vcpus`` instance action and emits the
