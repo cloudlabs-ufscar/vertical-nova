@@ -1,0 +1,11 @@
+---
+features:
+  - |
+    New ``openstack`` commands for vertical scaling, provided by an
+    OpenStackClient plugin shipped with nova (``nova/osc``, entry point
+    ``openstack.cli.extension``): ``openstack server vcpus set|show|list``
+    to change and inspect the vCPUs of servers live (compute API
+    microversion 2.105) and ``openstack flavor vertical
+    create|list|show|set`` to manage vertical flavors (``hw:vcpus_max``,
+    ``hw:vcpus_placement``). They are available wherever nova is installed
+    in the same Python environment as python-openstackclient.

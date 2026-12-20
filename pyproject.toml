@@ -90,6 +90,20 @@ vmware = "nova.api.validation.extra_specs.vmware"
 [project.entry-points."nova.compute.monitors.cpu"]
 virt_driver = "nova.compute.monitors.cpu.virt_driver:Monitor"
 
+# Vertical scaling commands for python-openstackclient (this fork only):
+# "openstack server vcpus ..." and "openstack flavor vertical ...".
+[project.entry-points."openstack.cli.extension"]
+vertical_scaling = "nova.osc.plugin"
+
+[project.entry-points."openstack.vertical_scaling.v1"]
+server_vcpus_show = "nova.osc.v1.server:ShowServerVcpus"
+server_vcpus_set = "nova.osc.v1.server:SetServerVcpus"
+server_vcpus_list = "nova.osc.v1.server:ListServerVcpus"
+flavor_vertical_create = "nova.osc.v1.flavor:CreateVerticalFlavor"
+flavor_vertical_list = "nova.osc.v1.flavor:ListVerticalFlavor"
+flavor_vertical_show = "nova.osc.v1.flavor:ShowVerticalFlavor"
+flavor_vertical_set = "nova.osc.v1.flavor:SetVerticalFlavor"
+
 [tool.setuptools.packages.find]
 include = ["nova*"]
 
