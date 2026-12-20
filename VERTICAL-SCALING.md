@@ -14,7 +14,8 @@ o Horizon traz o painel e a ação na instância; cada um tem o seu
 |---|---|
 | `9f28ab8070` | Implementação, testes, api-ref e release note |
 | `d80adfaca9` | Guia de administração (`doc/source/admin/vertical-scaling.rst`) |
-| branch `docs/vertical-scaling` | Este documento e a CLI `tools/vertical-vcpus` |
+| branch `docs/vertical-scaling` | Este documento |
+| branch `feature/osc-vertical-scaling` | Comandos nativos `openstack server vcpus` e `openstack flavor vertical` (plugin em `nova/osc/`) |
 
 ---
 
@@ -276,32 +277,48 @@ curl -s -H "X-Auth-Token: $TOKEN" -H "OpenStack-API-Version: compute 2.105" \
 
 Documentação completa da API: `api-ref/source/servers-action-set-vcpus.inc`.
 
-### 3.2 CLI `tools/vertical-vcpus`
+### 3.2 Comandos nativos do `openstack` (plugin)
 
 O `python-openstackclient` não conhece a ação `setVcpus` nem os campos da
-2.105, então este repositório traz uma CLI pequena baseada no openstacksdk.
-Ela usa as mesmas credenciais do `openstack` (`source openrc`, ou
-`--os-cloud`/`OS_CLOUD` com `clouds.yaml`).
+2.105. Este repositório traz um **plugin do openstackclient** (`nova/osc/`,
+registrado no `pyproject.toml` pelo entry point `openstack.cli.extension`),
+então os comandos aparecem no próprio `openstack` sempre que o nova está
+instalado no mesmo ambiente Python, como no DevStack (`/opt/stack/data/venv`).
+Eles seguem a convenção do openstackclient (nome do recurso, não do serviço)
+e aceitam as opções comuns: `-f json|yaml|value`, `-c COLUNA`, `--os-cloud`.
+
+| Comando | Faz |
+|---|---|
+| `openstack server vcpus set <server> <vcpus> [--wait] [--timeout S]` | muda as vCPUs ao vivo (alvo absoluto); com `--wait`, espera e falha se a mudança falhar |
+| `openstack server vcpus show <server>` | vCPUs atuais, mínimo, máximo, estado e tarefa |
+| `openstack server vcpus list [--all-projects] [--vertical] [--long]` | lista servidores com as vCPUs |
+| `openstack flavor vertical create <nome> --vcpus-min N --vcpus-max M --ram MB [--disk GB] [--ephemeral GB] [--swap MB] [--placement current\|max] [--public\|--private] [--project P ...] [--id ID]` | cria um flavor vertical em um passo |
+| `openstack flavor vertical list [--long]` | lista os flavors verticais (públicos e privados) |
+| `openstack flavor vertical show <flavor>` | limites de vCPU e estratégia de um flavor |
+| `openstack flavor vertical set <flavor> [--vcpus-max M] [--placement current\|max \| --default-placement]` | muda o teto ou a estratégia (vira vertical se era estático) |
+
+Exemplos:
 
 ```sh
-# no DevStack, use o Python do venv:
-alias vertical-vcpus='/opt/stack/data/venv/bin/python /opt/stack/nova/tools/vertical-vcpus'
-
-vertical-vcpus list [--all-projects] [--vertical]   # servidores e suas vCPUs
-vertical-vcpus show SERVIDOR                        # atual/mín/máx de um servidor
-vertical-vcpus set SERVIDOR N [--wait] [--timeout 120]
-vertical-vcpus flavor-create NOME --min 2 --max 8 --ram 2048 [--disk 10] \
-    [--placement current|max] [--private] [--id ID]
-vertical-vcpus -f json show SERVIDOR                # saída JSON (scripts)
+openstack flavor vertical create m1.vertical --vcpus-min 2 --vcpus-max 8 --ram 2048 --disk 10
+openstack server create --flavor m1.vertical --image ubuntu-24.04-noble --network shared --key-name rms vm1
+openstack server vcpus set vm1 6 --wait
+openstack server vcpus show vm1 -f value -c vcpus_current     # 6
+openstack server vcpus list --all-projects --vertical
+openstack flavor vertical set m1.vertical --vcpus-max 12 --placement max
 ```
 
-- `set --wait` espera o fim da operação e sai com código 1 se ela falhar,
-  indicando o `request-id` para `openstack server event show`.
-- `flavor-create` cria o flavor e o `hw:vcpus_max` (e `hw:vcpus_placement`);
-  se o segundo passo falhar, apaga o flavor para não deixar um flavor "meio
-  vertical".
 - Erros da API aparecem com o código e a mensagem do Nova, por exemplo
-  `error: HTTP 400: Requested 9 vCPUs is outside the allowed range [1, 3] ...`.
+  `HTTP 400: Requested 9 vCPUs is outside the allowed range [2, 8] ...` ou
+  `HTTP 409: ... no VCPU capacity ...`.
+- `server vcpus set --wait` termina com código 1 se a mudança falhar e
+  indica o `request-id` para `openstack server event show`.
+- `flavor vertical create` apaga o flavor se não conseguir gravar os extra
+  specs ou o acesso dos projetos, para não deixar um flavor "meio vertical".
+- `flavor vertical set` não altera servidores existentes: o Nova guarda uma
+  cópia do flavor em cada servidor.
+- O plugin usa a sessão do openstacksdk do próprio `openstack` e chama a API
+  com a microversão 2.105; não há dependência nova no servidor.
 
 ### 3.3 Comandos do `openstack` que passam a valer
 
@@ -358,5 +375,5 @@ computes antes de liberar a microversão 2.105; computes antigos recusam a açã
 - Pinning, realtime e guests com mais de um nó NUMA são recusados.
 - As métricas para Prometheus (seções 10.1 e 10.2 do guia) dependem de
   exporters fora deste repositório.
-- Não há comando no `python-openstackclient`; use a CLI `tools/vertical-vcpus`
-  ou a API.
+- Os comandos `openstack server vcpus` / `openstack flavor vertical` vêm do
+  plugin deste repositório; o `python-openstackclient` upstream não os tem.
