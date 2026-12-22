@@ -1,0 +1,18 @@
+[Unit]
+Description=sleepcycle scale for nova Autocare (vCPU decisions, live view in tmux)
+Documentation=file:///opt/stack/nova/tools/sleepcycle/README.md
+Wants=network-online.target
+After=network-online.target libvirtd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/sleepcycle/nova-scale
+Restart=always
+RestartSec=5
+# SIGTERM to the wrapper only, which stops sleepcycle cleanly (end-of-run
+# report in the log); whatever is left is killed after the timeout.
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

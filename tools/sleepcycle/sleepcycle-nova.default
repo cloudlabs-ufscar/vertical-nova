@@ -1,0 +1,20 @@
+# /etc/default/sleepcycle-nova: sleepcycle scale for nova Autocare
+# (read by /usr/local/libexec/sleepcycle/nova-scale)
+
+# Where sleepcycle serves /actions (nova-compute), /data and /metrics.
+# Must match nova.conf [autocare] sleepcycle_url. The API has no
+# authentication: keep it on 127.0.0.1.
+SLEEPCYCLE_LISTEN=127.0.0.1:9102
+
+# sleepcycle's own plain log (scale.log), CSV (scale.csv) and messages
+# (scale.stderr.log); rotated by /etc/logrotate.d/sleepcycle.
+SLEEPCYCLE_LOG_DIR=/var/log/sleepcycle
+
+# Extra "sleepcycle scale" options (thresholds, persistence, cooldown...),
+# see "sleepcycle" without arguments. Example: "-u 75 -l 35 -c 20"
+SLEEPCYCLE_SCALE_OPTS=""
+
+# Users that may watch the live view read-only
+# ("openstack nova sleepcycle tui attach"), and the group of the socket.
+SLEEPCYCLE_TUI_USERS="stack ubuntu"
+SLEEPCYCLE_TUI_GROUP=libvirt

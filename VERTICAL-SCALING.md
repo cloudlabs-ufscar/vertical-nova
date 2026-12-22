@@ -15,6 +15,7 @@ o Horizon traz o painel e a ação na instância; cada um tem o seu
 | `9f28ab8070` | Implementação, testes, api-ref e release note |
 | `d80adfaca9` | Guia de administração (`doc/source/admin/vertical-scaling.rst`) |
 | branch `docs/vertical-scaling` | Este documento |
+| branch `feature/autocare-sleepcycle` | Autocare: integração do sleepcycle ao nova-compute (`nova/compute/autocare.py`, `tools/sleepcycle/`, `openstack nova sleepcycle tui attach`) |
 | branch `feature/osc-vertical-scaling` | Comandos nativos `openstack server vcpus` e `openstack flavor vertical` (plugin em `nova/osc/`) |
 
 ---
@@ -345,6 +346,24 @@ openstack resource provider allocation show SERVIDOR
 `hw:vcpus_max` menor ou igual ao `vcpus`, ou junto com `hw:cpu_policy=dedicated`.
 
 ---
+
+### 3.4 Autocare: o Nova escalona sozinho (sleepcycle)
+
+O nova-compute pode aplicar sozinho as decisões do **sleepcycle**, que mede
+cada VM do host por eBPF e decide UP/DOWN/HOLD a cada segundo. Basta a VM ter
+flavor vertical e o metadata `autocare=true`:
+
+```sh
+openstack server set --property autocare=true <server>
+openstack nova sleepcycle tui attach      # ver o sleepcycle trabalhando (sair: Ctrl-b d)
+```
+
+O sleepcycle roda sem modificações (`sleepcycle-scale.service`, dentro de um
+tmux, servindo `/actions` e `/metrics`); o `nova/compute/autocare.py` lê as
+decisões e as aplica pela API do Nova (`setVcpus`, com quota, Placement,
+instance action e notificações). Métricas no Prometheus (sleepcycle `:9101`,
+`:9102`; Autocare `:9103`) e logs do sleepcycle em `/var/log/sleepcycle/`.
+Instalação, opções e operação: [`tools/sleepcycle/README.md`](tools/sleepcycle/README.md).
 
 ## 4. Preparar as imagens (guest)
 

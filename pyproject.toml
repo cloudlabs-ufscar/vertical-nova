@@ -103,6 +103,7 @@ flavor_vertical_create = "nova.osc.v1.flavor:CreateVerticalFlavor"
 flavor_vertical_list = "nova.osc.v1.flavor:ListVerticalFlavor"
 flavor_vertical_show = "nova.osc.v1.flavor:ShowVerticalFlavor"
 flavor_vertical_set = "nova.osc.v1.flavor:SetVerticalFlavor"
+nova_sleepcycle_tui_attach = "nova.osc.v1.sleepcycle:AttachSleepcycleTui"
 
 [tool.setuptools.packages.find]
 include = ["nova*"]
