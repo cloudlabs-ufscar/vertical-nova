@@ -1,8 +1,10 @@
 {
   "uid": "nova-autocare",
   "title": "nova Autocare",
+  "description": "O que o nova-compute fez com as decisões do sleepcycle.",
   "schemaVersion": 39,
   "version": 1,
+  "editable": true,
   "time": {
     "from": "now-1h",
     "to": "now"
@@ -13,31 +15,54 @@
     "nova",
     "autocare"
   ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "sleepcycle"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true,
+      "title": "Dashboards"
+    }
+  ],
   "templating": {
     "list": [
       {
         "name": "ds",
         "type": "datasource",
         "query": "prometheus",
+        "label": "Fonte de dados",
         "current": {},
-        "label": "Data source"
+        "hide": 0
       },
       {
-        "name": "instance",
+        "name": "node",
         "type": "query",
         "datasource": {
           "type": "prometheus",
           "uid": "${ds}"
         },
-        "label": "Node",
+        "label": "Nó de compute",
         "query": {
-          "query": "label_values(nova_autocare_sleepcycle_up, instance)",
-          "refId": "q"
+          "query": "label_values(sleepcycle_scale_vms, instance)",
+          "refId": "node"
         },
-        "definition": "label_values(nova_autocare_sleepcycle_up, instance)",
+        "definition": "label_values(sleepcycle_scale_vms, instance)",
         "includeAll": true,
         "multi": true,
-        "refresh": 2
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
       },
       {
         "name": "vm",
@@ -48,13 +73,40 @@
         },
         "label": "VM",
         "query": {
-          "query": "label_values(nova_autocare_instance_enabled{instance=~\"$instance\"}, vm_name)",
-          "refId": "q"
+          "query": "query_result(max by (vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(vm_name) label_replace(max by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\"))",
+          "refId": "vm"
         },
-        "definition": "label_values(nova_autocare_instance_enabled{instance=~\"$instance\"}, vm_name)",
-        "includeAll": true,
+        "definition": "query_result(max by (vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(vm_name) label_replace(max by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\"))",
+        "regex": "/server_name=\"(?<text>[^\"]*)\",\\s*vm_name=\"(?<value>[^\"]*)\"/",
+        "refresh": 2,
+        "sort": 1,
         "multi": true,
-        "refresh": 2
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0,211,255,1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
       }
     ]
   },
@@ -62,7 +114,8 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "sleepcycle reachable by nova-compute",
+      "title": "sleepcycle alcançável pelo nova-compute",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -76,21 +129,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(nova_autocare_sleepcycle_up{instance=~\"$instance\"})",
+          "expr": "min(nova_autocare_sleepcycle_up{instance=~\"$node\"})",
+          "legendFormat": "",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background"
-      },
       "fieldConfig": {
         "defaults": {
           "mappings": [
@@ -98,24 +145,47 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "DOWN",
+                  "text": "FORA",
                   "color": "red"
                 },
                 "1": {
-                  "text": "UP",
+                  "text": "OK",
                   "color": "green"
                 }
               }
             }
-          ]
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
       }
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "Instances with Autocare",
+      "title": "Instâncias com Autocare",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -129,32 +199,49 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(nova_autocare_instance_enabled{instance=~\"$instance\"})",
+          "expr": "sum(nova_autocare_instance_enabled{instance=~\"$node\"})",
+          "legendFormat": "",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "mappings": []
-        },
-        "overrides": []
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
       }
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "Applied in the range",
+      "title": "Aplicadas no período",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -168,32 +255,50 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$instance\",result=\"applied\"}[$__range]))",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"applied\"}[$__range]))",
+          "legendFormat": "",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "mappings": []
-        },
-        "overrides": []
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
       }
     },
     {
       "id": 4,
       "type": "stat",
-      "title": "Refused in the range (quota / capacity)",
+      "title": "Recusadas no período (quota / capacidade)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -207,32 +312,50 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$instance\",result=\"refused\"}[$__range]))",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"refused\"}[$__range]))",
+          "legendFormat": "",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "mappings": []
-        },
-        "overrides": []
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
       }
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "vCPUs of Autocare instances (online, target, max)",
+      "title": "vCPUs das instâncias com Autocare",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -246,30 +369,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sleepcycle_scale_vcpus{instance=~\"$instance\",vm_name=~\"$vm\",state=\"online\"} and on(vm_name) (nova_autocare_instance_enabled == 1)",
-          "legendFormat": "{{vm_name}} online",
+          "expr": "(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"} and on(instance, vm_name) (nova_autocare_instance_enabled{instance=~\"$node\"} == 1)) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"} and on(instance, vm_name) (nova_autocare_instance_enabled{instance=~\"$node\"} == 1), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "sleepcycle_scale_target_vcpus{instance=~\"$instance\",vm_name=~\"$vm\"} and on(vm_name) (nova_autocare_instance_enabled == 1)",
-          "legendFormat": "{{vm_name}} target",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${ds}"
-          }
-        },
-        {
-          "refId": "C",
-          "expr": "sleepcycle_scale_vcpus{instance=~\"$instance\",vm_name=~\"$vm\",state=\"max\"} and on(vm_name) (nova_autocare_instance_enabled == 1)",
-          "legendFormat": "{{vm_name}} max",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -277,10 +383,15 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "stepAfter",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "min": 0
         },
         "overrides": []
       },
@@ -290,18 +401,21 @@
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
+            "mean",
             "max"
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Load of Autocare instances (long window mean)",
+      "title": "Uso das instâncias com Autocare (janela longa)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -315,12 +429,33 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sleepcycle_scale_share_ratio{instance=~\"$instance\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"} and on(vm_name) (nova_autocare_instance_enabled == 1)",
-          "legendFormat": "{{vm_name}}",
+          "expr": "(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"} and on(instance, vm_name) (nova_autocare_instance_enabled{instance=~\"$node\"} == 1)) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"} and on(instance, vm_name) (nova_autocare_instance_enabled{instance=~\"$node\"} == 1), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"upper\"})",
+          "legendFormat": "T_up (sobe)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"lower\"})",
+          "legendFormat": "T_down (desce)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -328,13 +463,78 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
             "stacking": {
               "mode": "none"
             }
           },
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_up (sobe)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_down (desce)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -342,18 +542,21 @@
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
+            "mean",
             "max"
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
       "id": 7,
       "type": "timeseries",
-      "title": "Decisions handled by nova-compute, by result (per 5 min)",
+      "title": "Decisões tratadas pelo nova-compute, por resultado (5 min)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -367,12 +570,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (increase(nova_autocare_actions_total{instance=~\"$instance\",vm_name=~\"$vm\"}[5m]))",
+          "expr": "sum by (result) (increase(nova_autocare_actions_total{instance=~\"$node\",vm_name=~\"$vm\"}[5m]))",
           "legendFormat": "{{result}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -380,6 +584,10 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
             "stacking": {
               "mode": "normal"
             }
@@ -393,18 +601,21 @@
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
+            "mean",
             "max"
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
       "id": 8,
       "type": "timeseries",
-      "title": "UP / DOWN applied (per 5 min)",
+      "title": "UP / DOWN aplicados (5 min)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -418,12 +629,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (vm_name, decision) (increase(nova_autocare_actions_total{instance=~\"$instance\",vm_name=~\"$vm\",result=\"applied\"}[5m]))",
-          "legendFormat": "{{vm_name}} {{decision}}",
+          "expr": "(sum by (instance, vm_name, decision) (increase(nova_autocare_actions_total{instance=~\"$node\",vm_name=~\"$vm\",result=\"applied\"}[5m]))) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sum by (instance, vm_name, decision) (increase(nova_autocare_actions_total{instance=~\"$node\",vm_name=~\"$vm\",result=\"applied\"}[5m])), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}} {{decision}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
+          },
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -431,6 +643,10 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
             "stacking": {
               "mode": "none"
             }
@@ -444,18 +660,21 @@
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
+            "mean",
             "max"
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
       "id": 9,
-      "type": "table",
-      "title": "Instances of the node",
+      "type": "timeseries",
+      "title": "Divergência Nova x hypervisor (vCPUs)",
+      "description": "instance.vcpus no Nova menos vCPUs plugadas no QEMU. Deve ficar em 0 (picos curtos durante um hotplug são normais).",
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -464,41 +683,50 @@
         "x": 0,
         "y": 20,
         "w": 24,
-        "h": 8
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "nova_autocare_instance_enabled{instance=~\"$instance\"}",
-          "format": "table",
-          "instant": true,
+          "expr": "(sum by (instance, vm_name) (nova_autocare_instance_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"current\"}) - on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"})) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sum by (instance, vm_name) (nova_autocare_instance_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"current\"}) - on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${ds}"
-          }
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "job": true
-            },
-            "renameByName": {
-              "Value": "autocare (1 on)"
-            }
-          }
+          },
+          "range": true
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "stepAfter",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
         "overrides": []
       },
       "options": {
-        "showHeader": true
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
   ]

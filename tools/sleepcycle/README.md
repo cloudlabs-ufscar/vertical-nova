@@ -145,6 +145,24 @@ seguidas de `systemctl restart sleepcycle-scale`.
 Na TUI, `q` encerra o sleepcycle; o serviço o reinicia em 5 s (o modo
 padrão, só leitura, não deixa as teclas chegarem a ele).
 
+### Dashboards (Grafana `:3030`, pasta "sleepcycle / Autocare")
+
+| Dashboard | Mostra |
+|---|---|
+| **VMs - uso de vCPUs** (`sleepcycle-vms`) | todas as VMs do nó: vCPUs plugadas e em uso por VM, uso de CPU (janela de 1 s e longa) contra T_up/T_down, barras de uso e de vCPUs/máximo, e a tabela "Todas as VMs agora" (servidor, Autocare, vCPUs, mín, máx, alvo, uso/p5/p95 nas duas janelas, espera, ocioso, situação); clicar na VM abre o detalhe |
+| **VM - detalhes** (`sleepcycle-vm`) | uma VM: resumo (servidor, flavor, Autocare, vCPUs, mín/máx, uso, decisão, código, cooldown), vCPUs no tempo (plugadas, ativas, alvo, Nova, mín, máx), vCPUs em uso, uso com média e faixa p5-p95 nas duas janelas, usado/espera/ocioso, execução/espera/ociosidade por vCPU, decisões, código da regra, confirmações e cooldown, decisões tratadas pelo Autocare; anotações de "Autocare aplicou" e "vCPUs mudaram" |
+| **nova Autocare** (`nova-autocare`) | sleepcycle alcançável, instâncias com Autocare, aplicadas/recusadas, vCPUs e uso das instâncias com Autocare, resultados por tipo e divergência Nova x hypervisor |
+| sleepcycle, sleepcycle scale | os dashboards do próprio repositório do sleepcycle |
+
+As VMs aparecem pelo nome no Nova (métrica `nova_autocare_instance_info`),
+ou pelo nome libvirt se não forem instâncias do Nova. Os três primeiros são
+gerados por `monitoring/grafana/make_dashboards.py`; depois de mudá-lo:
+
+```sh
+python3 tools/sleepcycle/monitoring/grafana/make_dashboards.py
+sudo tools/sleepcycle/install.sh --source /opt/sleepcycle/src --monitoring-only   # no nó
+```
+
 ### Métricas do Autocare (`:9103`)
 
 | Métrica | Tipo | Rótulos | Conteúdo |
@@ -153,6 +171,8 @@ padrão, só leitura, não deixa as teclas chegarem a ele).
 | `nova_autocare_sleepcycle_run_start_seconds` | gauge | | início da execução atual do sleepcycle |
 | `nova_autocare_polls_total`, `..._poll_errors_total` | counter | | leituras de `/actions` e falhas |
 | `nova_autocare_instance_enabled` | gauge | `vm_name`, `vm_uuid` | instâncias do host: 1 Autocare ligado, 0 desligado |
+| `nova_autocare_instance_info` | gauge | `vm_name`, `vm_uuid`, `server_name`, `project_id`, `flavor` | 1 por instância do host: nome no Nova, projeto e flavor |
+| `nova_autocare_instance_vcpus` | gauge | `vm_name`, `vm_uuid`, `state` = `current`, `min`, `max` | vCPUs na visão do Nova (para comparar com o hypervisor) |
 | `nova_autocare_actions_total` | counter | `vm_name`, `vm_uuid`, `decision`, `result` | decisões tratadas: `applied`, `refused` (quota/capacidade), `busy`, `stale`, `autocare_off`, `not_vertical`, `out_of_sync`, `invalid`, `error` |
 | `nova_autocare_last_applied_timestamp_seconds` | gauge | `vm_name`, `vm_uuid` | quando a última decisão foi aplicada |
 

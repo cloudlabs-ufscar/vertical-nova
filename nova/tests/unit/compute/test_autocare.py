@@ -226,6 +226,16 @@ class AutocareTestCase(test.NoDBTestCase):
         self.assertIn('nova_autocare_actions_total{vm_name="%s",vm_uuid="%s",'
                       'decision="UP",result="applied"} 1'
                       % (self.name, uuids.instance), text)
+        self.assertIn('nova_autocare_instance_info{vm_name="%s",vm_uuid="%s",'
+                      'server_name="%s",project_id="%s",flavor="v"} 1'
+                      % (self.name, uuids.instance,
+                         self.instance.display_name or "",
+                         self.instance.project_id), text)
+        self.assertIn('nova_autocare_instance_vcpus{vm_name="%s",vm_uuid="%s",'
+                      'state="max"} 8' % (self.name, uuids.instance), text)
+        self.assertIn('nova_autocare_instance_vcpus{vm_name="%s",vm_uuid="%s",'
+                      'state="current"} 2' % (self.name, uuids.instance),
+                      text)
 
     def test_start_disabled(self):
         self.flags(enabled=False, group='autocare')

@@ -2,6 +2,7 @@
 # Install sleepcycle on a nova compute node for Autocare (run as root).
 #
 #   install.sh --source <sleepcycle checkout> [--monitoring] [--no-export]
+#   install.sh --source <sleepcycle checkout> --monitoring-only
 #
 # - builds the unmodified sleepcycle from --source (make; SVM=1 on AMD) and
 #   installs it as /usr/local/bin/sleepcycle;
@@ -12,13 +13,16 @@
 #   checkout), per-vCPU counters for Prometheus on 127.0.0.1:9101;
 # - --monitoring: a Prometheus (:9090) and a Grafana (:3030) for OpenStack
 #   in Docker, separate from any other (e.g. Ceph's), scraping sleepcycle
-#   and nova Autocare, with sleepcycle's dashboards and nova Autocare's.
+#   and nova Autocare, with sleepcycle's dashboards and nova Autocare's;
+# - --monitoring-only: only that (e.g. new dashboards), without rebuilding
+#   or restarting sleepcycle (a restart starts its windows over).
 # Idempotent: run it again after updating the checkout.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SOURCE=""
 MONITORING=0
+ONLY_MONITORING=0
 EXPORT=1
 PROM_IMAGE=${PROM_IMAGE:-prom/prometheus:v2.53.3}
 GRAFANA_IMAGE=${GRAFANA_IMAGE:-grafana/grafana-oss:11.3.1}
@@ -29,8 +33,9 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --source) SOURCE=$2; shift 2 ;;
         --monitoring) MONITORING=1; shift ;;
+        --monitoring-only) MONITORING=1; ONLY_MONITORING=1; shift ;;
         --no-export) EXPORT=0; shift ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -40,6 +45,7 @@ done
 
 say() { echo "==> $*"; }
 
+if [ "$ONLY_MONITORING" = 0 ]; then
 say "build dependencies"
 missing=""
 for pkg in clang libbpf-dev libelf-dev make gcc pkg-config tmux; do
@@ -84,6 +90,7 @@ if [ "$EXPORT" = 1 ]; then
     systemctl enable sleepcycle-export.service >/dev/null
     systemctl restart sleepcycle-export.service
 fi
+fi  # ONLY_MONITORING
 
 if [ "$MONITORING" = 1 ]; then
     say "Prometheus ($PROM_LISTEN) and Grafana (:$GRAFANA_PORT) for OpenStack"
