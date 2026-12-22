@@ -91,7 +91,24 @@ class AutocareTestCase(test.NoDBTestCase):
             self.manager.poll()
 
     def _results(self):
-        return {key[3]: n for key, n in self.manager.metrics.actions.items()}
+        return {key[3]: n for key, n in self.manager.metrics.actions.items()
+                if n}
+
+    def test_counters_start_at_zero(self):
+        self._poll()
+        actions = self.manager.metrics.actions
+        self.assertEqual(2 * len(autocare.RESULTS), len(actions))
+        self.assertEqual({0}, set(actions.values()))
+        text = self.manager.metrics.render()
+        self.assertIn('decision="DOWN",result="applied"} 0', text)
+
+    def test_counters_of_gone_instances_dropped(self):
+        self._poll(_action())
+        self.mock_list.return_value = []
+        self.manager._refresh_instances(self.ctxt)
+        # only the counter that was used is kept
+        self.assertEqual({'applied': 1}, self._results())
+        self.assertEqual(1, len(self.manager.metrics.actions))
 
     def test_autocare_enabled(self):
         for value, expected in (('true', True), ('Yes', True), ('1', True),

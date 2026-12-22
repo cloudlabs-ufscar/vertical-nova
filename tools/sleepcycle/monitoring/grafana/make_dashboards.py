@@ -607,9 +607,9 @@ def vm_dashboard():
          'step': '30s'},
         {'name': 'Mudança de vCPUs', 'datasource': DS, 'enable': True,
          'iconColor': 'orange',
-         'expr': 'changes(sleepcycle_scale_vcpus{%s,state="online"}[30s])'
+         'expr': 'changes(sleepcycle_scale_vcpus{%s,state="online"}[1m])'
                  ' > 0' % vmre,
-         'titleFormat': 'vCPUs mudaram', 'step': '15s'},
+         'titleFormat': 'vCPUs mudaram', 'step': '30s'},
     ]
     return dashboard(
         'sleepcycle-vm', 'VM - detalhes', p,
