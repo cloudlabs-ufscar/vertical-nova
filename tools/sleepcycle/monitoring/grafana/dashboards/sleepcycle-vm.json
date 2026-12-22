@@ -119,9 +119,9 @@
         },
         "enable": true,
         "iconColor": "orange",
-        "expr": "changes(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}[30s]) > 0",
+        "expr": "changes(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}[1m]) > 0",
         "titleFormat": "vCPUs mudaram",
-        "step": "15s"
+        "step": "30s"
       }
     ]
   },

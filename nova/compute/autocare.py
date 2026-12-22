@@ -96,6 +96,17 @@ class Metrics(object):
     def set_instances(self, instances):
         with self._lock:
             self.instances = dict(instances)
+            # Start every counter of the host's instances at 0: a series
+            # born at 1 hides its first increase from increase()/rate().
+            for name, uuid in self.instances:
+                for action in ('UP', 'DOWN'):
+                    for result in RESULTS:
+                        self.actions.setdefault(
+                            (name, uuid, action, result), 0)
+            # forget the never-used series of instances gone from the host
+            self.actions = {
+                key: n for key, n in self.actions.items()
+                if n or (key[0], key[1]) in self.instances}
 
     def polled(self, ok, run=None):
         with self._lock:
