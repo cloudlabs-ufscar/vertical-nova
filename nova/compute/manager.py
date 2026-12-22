@@ -55,6 +55,7 @@ from oslo_utils import units
 from nova.accelerator import cyborg
 from nova import block_device
 from nova.compute import api as compute
+from nova.compute import autocare
 from nova.compute import build_results
 from nova.compute import claims
 from nova.compute import power_state
@@ -710,6 +711,8 @@ class ComputeManager(manager.Manager):
 
         super(ComputeManager, self).__init__(service_name="compute",
                                              *args, **kwargs)
+        # Autocare: applies sleepcycle's vCPU decisions (nova/compute/autocare)
+        self.autocare = autocare.AutocareManager(self.host)
 
         # TODO(sbauza): Remove this call once we delete the V5Proxy class
         self.additional_endpoints.append(_ComputeV5Proxy(self))
@@ -1768,6 +1771,7 @@ class ComputeManager(manager.Manager):
         self.cleanup_host()
 
     def cleanup_host(self):
+        self.autocare.stop()
         self.driver.register_event_listener(None)
         self.instance_events.cancel_all_events()
         self.driver.cleanup_host(host=self.host)
@@ -1810,6 +1814,11 @@ class ComputeManager(manager.Manager):
         self.rt.set_service_ref(service_ref)
         self.update_available_resource(nova.context.get_admin_context(),
                                        startup=True)
+
+    def post_start_hook(self):
+        """After the service is up: start Autocare if it is enabled."""
+        super().post_start_hook()
+        self.autocare.start()
 
     def _get_power_state(self, instance):
         """Retrieve the power state for the given instance."""

@@ -1,0 +1,16 @@
+---
+features:
+  - |
+    Autocare: nova-compute can scale the vCPUs of its instances by itself.
+    sleepcycle (``sleepcycle scale --listen``), unmodified, runs on the
+    compute node, measures every VM from the host with eBPF and decides
+    UP/DOWN/HOLD every second; with ``[autocare] enabled = True``,
+    nova-compute reads each VM's last decision from sleepcycle's
+    ``GET /actions`` and applies it, through the compute API ``setVcpus``
+    (quota, Placement, instance action, notifications), to the instances
+    of the host with the ``autocare=true`` metadata and a vertical flavor.
+    nova-compute serves Autocare metrics for Prometheus at
+    ``[autocare] metrics_listen``. ``tools/sleepcycle`` installs
+    sleepcycle as services (live view in tmux, logs in
+    ``/var/log/sleepcycle``, Prometheus and Grafana), and
+    ``openstack nova sleepcycle tui attach`` attaches to its live view.

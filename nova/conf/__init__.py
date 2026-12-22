@@ -20,6 +20,7 @@
 from oslo_config import cfg
 
 from nova.conf import api
+from nova.conf import autocare
 from nova.conf import availability_zone
 from nova.conf import base
 from nova.conf import cache
@@ -68,6 +69,7 @@ from nova.conf import zvm
 CONF = cfg.CONF
 
 api.register_opts(CONF)
+autocare.register_opts(CONF)
 availability_zone.register_opts(CONF)
 base.register_opts(CONF)
 cache.register_opts(CONF)

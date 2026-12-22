@@ -21,7 +21,15 @@ from osc_lib import exceptions
 from nova.osc.v1 import common
 
 SHOW_COLUMNS = ('id', 'name', 'status', 'task_state', 'vcpus_current',
-                'vcpus_min', 'vcpus_max', 'vertical')
+                'vcpus_min', 'vcpus_max', 'vertical', 'autocare')
+
+# instance metadata key of Autocare (nova.conf [autocare] metadata_key)
+AUTOCARE_KEY = 'autocare'
+
+
+def _autocare(server):
+    value = str((server.get('metadata') or {}).get(AUTOCARE_KEY, ''))
+    return value.strip().lower() in ('1', 'true', 'yes', 'on', 'y', 't')
 
 
 def _row(server):
@@ -35,6 +43,7 @@ def _row(server):
         'vcpus_min': server.get('vcpus_min'),
         'vcpus_max': vmax,
         'vertical': vmax is not None,
+        'autocare': _autocare(server),
     }
 
 
@@ -148,6 +157,6 @@ class ListServerVcpus(command.Lister):
         if parsed_args.long:
             columns += ['status', 'task_state']
             headers += ['Status', 'Task State']
-        columns += ['vcpus_current', 'vcpus_min', 'vcpus_max']
-        headers += ['vCPUs', 'Min', 'Max']
+        columns += ['vcpus_current', 'vcpus_min', 'vcpus_max', 'autocare']
+        headers += ['vCPUs', 'Min', 'Max', 'Autocare']
         return headers, (tuple(r[c] for c in columns) for r in rows)

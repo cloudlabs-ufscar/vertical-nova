@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# /usr/local/libexec/sleepcycle/nova-scale: runs the unmodified
+# "sleepcycle scale" for nova Autocare on a compute node (as root, from
+# sleepcycle-scale.service):
+#  - inside the tmux session "sleepcycle" (socket /run/sleepcycle/tui.sock),
+#    so its live view keeps running and "openstack nova sleepcycle tui
+#    attach" can watch it;
+#  - serving GET /actions (read by nova-compute Autocare), /data and
+#    /metrics (Prometheus) at SLEEPCYCLE_LISTEN;
+#  - with its plain log and CSV kept in SLEEPCYCLE_LOG_DIR across restarts:
+#    sleepcycle opens --log/--csv with fopen("w"), which truncates, so it
+#    writes to FIFOs and this script appends them to the real files
+#    (append mode also keeps logrotate's copytruncate safe).
+# It exits when sleepcycle exits, so systemd restarts both.
+set -u
+
+[ -f /etc/default/sleepcycle-nova ] && . /etc/default/sleepcycle-nova
+SLEEPCYCLE=${SLEEPCYCLE_BIN:-/usr/local/bin/sleepcycle}
+LISTEN=${SLEEPCYCLE_LISTEN:-127.0.0.1:9102}
+LOGDIR=${SLEEPCYCLE_LOG_DIR:-/var/log/sleepcycle}
+OPTS=${SLEEPCYCLE_SCALE_OPTS:-}
+TUI_USERS=${SLEEPCYCLE_TUI_USERS:-}
+TUI_GROUP=${SLEEPCYCLE_TUI_GROUP:-}
+
+RUN=/run/sleepcycle
+SOCK=$RUN/tui.sock
+SESSION=sleepcycle
+LOGP=$RUN/scale.log.fifo
+CSVP=$RUN/scale.csv.fifo
+tm() { tmux -S "$SOCK" "$@"; }
+
+mkdir -p "$RUN" "$LOGDIR"
+chmod 0755 "$RUN"
+tm kill-server 2>/dev/null
+rm -f "$LOGP" "$CSVP" "$SOCK"
+mkfifo -m 0600 "$LOGP" "$CSVP"
+
+# readers first: opening a FIFO for writing blocks until it has a reader
+cat "$LOGP" >> "$LOGDIR/scale.log" &
+cat "$CSVP" >> "$LOGDIR/scale.csv" &
+
+stop() {
+    # SIGTERM: sleepcycle writes its end-of-run report to the log and exits
+    local pane
+    pane=$(tm display-message -p -t "$SESSION" '#{pane_pid}' 2>/dev/null) \
+        && kill -TERM "$pane" 2>/dev/null
+    for _ in $(seq 1 40); do
+        tm has-session -t "$SESSION" 2>/dev/null || break
+        sleep 0.5
+    done
+    tm kill-server 2>/dev/null
+    wait
+    exit 0
+}
+trap stop TERM INT
+
+echo "$(date -Is) starting: $SLEEPCYCLE scale --listen $LISTEN $OPTS" \
+    >> "$LOGDIR/scale.stderr.log"
+tm -f /dev/null new-session -d -s "$SESSION" -x 220 -y 60 \
+    "exec $SLEEPCYCLE scale --listen $LISTEN --log $LOGP --csv $CSVP $OPTS 2>>$LOGDIR/scale.stderr.log" \
+    || { echo "cannot start tmux" >&2; exit 1; }
+tm set-option -g window-size latest
+tm set-option -g status-left '[sleepcycle] '
+tm set-option -g status-right ' detach: Ctrl-b d '
+tm set-option -g remain-on-exit off
+
+# who may watch: read-only access to the tmux server (root may always)
+if [ -n "$TUI_GROUP" ]; then
+    chgrp "$TUI_GROUP" "$SOCK" && chmod 0660 "$SOCK"
+fi
+for user in $TUI_USERS; do
+    tm server-access -a -r "$user" 2>/dev/null \
+        || echo "tmux server-access: cannot add $user" >&2
+done
+
+while tm has-session -t "$SESSION" 2>/dev/null; do
+    sleep 2 &
+    wait $!
+done
+wait
+echo "sleepcycle scale exited; last messages in $LOGDIR/scale.stderr.log:" >&2
+tail -n 5 "$LOGDIR/scale.stderr.log" >&2
+exit 1

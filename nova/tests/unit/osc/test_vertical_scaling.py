@@ -169,8 +169,9 @@ class ServerVcpusTestCase(_CommandTestCase):
         headers, rows = self._run(server_cmd.ListServerVcpus,
                                   ['--all-projects', '--vertical'])
         rows = list(rows)
-        self.assertEqual(['ID', 'Name', 'vCPUs', 'Min', 'Max'], headers)
-        self.assertEqual([(SERVER_ID, 'vm1', 2, 2, 8)], rows)
+        self.assertEqual(['ID', 'Name', 'vCPUs', 'Min', 'Max', 'Autocare'],
+                         headers)
+        self.assertEqual([(SERVER_ID, 'vm1', 2, 2, 8, False)], rows)
         url = self.compute.get.call_args[0][0]
         self.assertIn('all_tenants=1', url)
 

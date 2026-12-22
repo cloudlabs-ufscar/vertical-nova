@@ -1,0 +1,11 @@
+# sleepcycle logs (nova Autocare). The writers append, so copytruncate is safe.
+/var/log/sleepcycle/*.log /var/log/sleepcycle/*.csv {
+    daily
+    rotate 14
+    maxsize 500M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
