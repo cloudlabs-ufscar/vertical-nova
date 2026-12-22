@@ -80,7 +80,7 @@ class Metrics(object):
         self._lock = threading.Lock()
         self.actions = {}        # (vm_name, vm_uuid, action, result) -> n
         self.last_applied = {}   # (vm_name, vm_uuid) -> unix seconds
-        self.instances = {}      # (vm_name, vm_uuid) -> autocare 0/1
+        self.instances = {}      # (vm_name, vm_uuid) -> instance info
         self.sleepcycle_up = 0
         self.sleepcycle_run = 0
         self.polls_total = 0
@@ -138,9 +138,32 @@ class Metrics(object):
                 'host: 1 with Autocare on, 0 off.',
                 '# TYPE nova_autocare_instance_enabled gauge',
             ]
-            for (name, uuid), on in sorted(self.instances.items()):
+            for (name, uuid), info in sorted(self.instances.items()):
                 lines.append('nova_autocare_instance_enabled%s %d' % (
-                    self._labels(vm_name=name, vm_uuid=uuid), on))
+                    self._labels(vm_name=name, vm_uuid=uuid),
+                    info['autocare']))
+            lines += [
+                '# HELP nova_autocare_instance_info Instances of this host '
+                '(value 1), with their nova name, project and flavor.',
+                '# TYPE nova_autocare_instance_info gauge',
+            ]
+            for (name, uuid), info in sorted(self.instances.items()):
+                lines.append('nova_autocare_instance_info%s 1' % self._labels(
+                    vm_name=name, vm_uuid=uuid,
+                    server_name=info['server_name'],
+                    project_id=info['project_id'], flavor=info['flavor']))
+            lines += [
+                '# HELP nova_autocare_instance_vcpus vCPUs of the instances '
+                'as nova sees them: current (instance.vcpus), min (flavor '
+                'vcpus) and max (hw:vcpus_max, vertical flavors only).',
+                '# TYPE nova_autocare_instance_vcpus gauge',
+            ]
+            for (name, uuid), info in sorted(self.instances.items()):
+                for state in ('current', 'min', 'max'):
+                    if info.get(state) is not None:
+                        lines.append('nova_autocare_instance_vcpus%s %d' % (
+                            self._labels(vm_name=name, vm_uuid=uuid,
+                                         state=state), info[state]))
             lines += [
                 '# HELP nova_autocare_actions_total sleepcycle UP/DOWN '
                 'decisions handled by nova-compute, by result.',
@@ -305,13 +328,32 @@ class AutocareManager(object):
 
     def _refresh_instances(self, ctxt):
         instances = objects.InstanceList.get_by_host(
-            ctxt, self.host, expected_attrs=['metadata'])
+            ctxt, self.host,
+            expected_attrs=['metadata', 'flavor', 'system_metadata'])
         self._instances = {inst.name: (inst.uuid, autocare_enabled(inst))
                            for inst in instances}
         self._instances_at = time.monotonic()
         self.metrics.set_instances(
-            {(name, uuid): int(on)
-             for name, (uuid, on) in self._instances.items()})
+            {(inst.name, inst.uuid): self._instance_info(inst)
+             for inst in instances})
+
+    @staticmethod
+    def _instance_info(instance):
+        info = {'server_name': instance.display_name or '',
+                'project_id': instance.project_id or '',
+                'flavor': '', 'autocare': int(autocare_enabled(instance)),
+                'current': None, 'min': None, 'max': None}
+        try:
+            flavor = instance.flavor
+            info['flavor'] = flavor.name
+            info['min'] = flavor.vcpus
+            info['max'] = hardware.get_vcpus_max(flavor,
+                                                 instance.image_meta)
+            info['current'] = hardware.get_vcpus_current(instance, flavor)
+        except Exception:
+            LOG.debug('Autocare: no flavor details for %s', instance.uuid,
+                      exc_info=True)
+        return info
 
     # one action
 

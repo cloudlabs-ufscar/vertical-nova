@@ -1,0 +1,1631 @@
+{
+  "uid": "sleepcycle-vms",
+  "title": "VMs - uso de vCPUs",
+  "description": "Todas as VMs do nó: vCPUs plugadas e em uso, uso de CPU nas janelas do sleepcycle e o resumo de cada uma.",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "tags": [
+    "sleepcycle",
+    "nova",
+    "autocare"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "sleepcycle"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true,
+      "title": "Dashboards"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "ds",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Fonte de dados",
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "node",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${ds}"
+        },
+        "label": "Nó de compute",
+        "query": {
+          "query": "label_values(sleepcycle_scale_vms, instance)",
+          "refId": "node"
+        },
+        "definition": "label_values(sleepcycle_scale_vms, instance)",
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "vm",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${ds}"
+        },
+        "label": "VM",
+        "query": {
+          "query": "query_result(max by (vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(vm_name) label_replace(max by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\"))",
+          "refId": "vm"
+        },
+        "definition": "query_result(max by (vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(vm_name) label_replace(max by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\"))",
+        "regex": "/server_name=\"(?<text>[^\"]*)\",\\s*vm_name=\"(?<value>[^\"]*)\"/",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0,211,255,1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "VMs no nó",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sleepcycle_scale_vms{instance=~\"$node\"})",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "vCPUs plugadas (total)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"})",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "vCPUs em uso (total, agora)",
+      "description": "Soma, por VM, do uso médio da última janela (1 s) vezes as vCPUs plugadas.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sum by (instance, vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}) * on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}))",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Uso médio das VMs (agora)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"})",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.4
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "VMs com Autocare",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(nova_autocare_instance_enabled{instance=~\"$node\"})",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "UP / DOWN aplicados pelo Nova (período)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"applied\",decision=\"UP\"}[$__range]))",
+          "legendFormat": "UP",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"applied\",decision=\"DOWN\"}[$__range]))",
+          "legendFormat": "DOWN",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "vCPUs plugadas por VM",
+      "description": "vCPUs online de cada VM (threads de vCPU vivas). Degraus = hotplug (UP) ou unplug (DOWN).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}, \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "stepAfter",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "vCPUs em uso por VM (agora)",
+      "description": "Uso médio da janela de 1 s (used + wait) vezes as vCPUs plugadas: quantas vCPUs a VM está de fato usando.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (instance, vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}) * on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"})) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sum by (instance, vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}) * on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Uso de CPU por VM: janela de 1 s (média)",
+      "description": "load = used + wait, por vCPU plugada. Acima de T_up o sleepcycle pede UP; abaixo de T_down, DOWN.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}, \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"upper\"})",
+          "legendFormat": "T_up (sobe)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"lower\"})",
+          "legendFormat": "T_down (desce)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_up (sobe)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_down (desce)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Uso de CPU por VM: janela longa (média)",
+      "description": "Janela longa do sleepcycle (padrão 300 s, reiniciada a cada mudança de vCPUs).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"}) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"}, \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"upper\"})",
+          "legendFormat": "T_up (sobe)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max(sleepcycle_scale_policy_threshold_ratio{instance=~\"$node\",threshold=\"lower\"})",
+          "legendFormat": "T_down (desce)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "lineInterpolation": "linear",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_up (sobe)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "T_down (desce)"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Uso agora por VM",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"}, \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.4
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "lcd",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "bargauge",
+      "title": "vCPUs plugadas / máximo por VM",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}) / on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"max\"})) * on(instance, vm_name) group_left(server_name) max by (instance, vm_name, server_name) (nova_autocare_instance_info{instance=~\"$node\"}) or on(instance, vm_name) label_replace(sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"}) / on(instance, vm_name) sum by (instance, vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"max\"}), \"server_name\", \"$1\", \"vm_name\", \"(.+)\")",
+          "legendFormat": "{{server_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.75
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "lcd",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "description": "Fração do teto (hw:vcpus_max / maxcpus) em uso; 100% = no limite. VMs sem hotplug não aparecem."
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Todas as VMs agora",
+      "description": "Clique no nome libvirt para abrir os detalhes. Uso = used + wait por vCPU plugada; p5/p95 = sub-amostras de 100 ms. Situação = código da regra do sleepcycle.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (vm_name, vm_uuid, server_name, flavor) (nova_autocare_instance_info{instance=~\"$node\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "max by (vm_name) (nova_autocare_instance_enabled{instance=~\"$node\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"online\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"boot\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "sum by (vm_name) (sleepcycle_scale_vcpus{instance=~\"$node\",vm_name=~\"$vm\",state=\"max\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "expr": "sum by (vm_name) (sleepcycle_scale_target_vcpus{instance=~\"$node\",vm_name=~\"$vm\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "G",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"mean\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "H",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"p5\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "I",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"now\",stat=\"p95\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "J",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"mean\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "K",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"p5\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "L",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"load\",window=\"long\",stat=\"p95\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "M",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"wait\",window=\"now\",stat=\"mean\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "N",
+          "expr": "sum by (vm_name) (sleepcycle_scale_share_ratio{instance=~\"$node\",vm_name=~\"$vm\",kind=\"idle\",window=\"now\",stat=\"mean\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "O",
+          "expr": "max by (vm_name, code) (sleepcycle_scale_status{instance=~\"$node\",vm_name=~\"$vm\"} == 1)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds}"
+          },
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "vm_name",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true,
+              "Value #O": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true,
+              "Time 5": true,
+              "Time 6": true,
+              "Time 7": true,
+              "Time 8": true,
+              "Time 9": true,
+              "Time 10": true,
+              "Time 11": true,
+              "Time 12": true,
+              "Time 13": true,
+              "Time 14": true,
+              "Time 15": true,
+              "Time 16": true,
+              "Time 17": true,
+              "Time 18": true,
+              "Time 19": true,
+              "Time 20": true
+            },
+            "indexByName": {
+              "server_name": 0,
+              "vm_name": 1,
+              "flavor": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6,
+              "Value #F": 7,
+              "Value #G": 8,
+              "Value #H": 9,
+              "Value #I": 10,
+              "Value #J": 11,
+              "Value #K": 12,
+              "Value #L": 13,
+              "Value #M": 14,
+              "Value #N": 15,
+              "code": 16,
+              "vm_uuid": 17
+            },
+            "renameByName": {
+              "Value #B": "Autocare",
+              "Value #C": "vCPUs",
+              "Value #D": "Mín",
+              "Value #E": "Máx",
+              "Value #F": "Alvo",
+              "Value #G": "Uso 1 s",
+              "Value #H": "p5 1 s",
+              "Value #I": "p95 1 s",
+              "Value #J": "Uso longo",
+              "Value #K": "p5 longo",
+              "Value #L": "p95 longo",
+              "Value #M": "Espera",
+              "Value #N": "Ocioso",
+              "server_name": "Servidor (nova)",
+              "vm_name": "VM (libvirt)",
+              "vm_uuid": "UUID",
+              "flavor": "Flavor",
+              "code": "Situação"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uso 1 s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p5 1 s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95 1 s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uso longo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p5 longo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95 longo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "blue",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.4
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Espera"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ocioso"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Autocare"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "ligado",
+                        "color": "green"
+                      },
+                      "0": {
+                        "text": "desligado",
+                        "color": "text"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VM (libvirt)"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Detalhes da VM",
+                    "url": "/d/sleepcycle-vm/?${node:queryparam}&var-vm=${__value.raw}&${__url_time_range}&${ds:queryparam}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "UUID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Uso 1 s",
+            "desc": true
+          }
+        ]
+      }
+    }
+  ]
+}
