@@ -247,12 +247,13 @@ def vms_dashboard():
          'stat="mean"})' % vm, '')), 12, y, unit='percentunit',
         thresholds=load_thresholds()))
     p.append(stat(i(), 'VMs com Autocare', targets(
-        ('sum(nova_autocare_instance_enabled{%s})' % NODE, '')), 16, y))
+        ('sum(nova_autocare_instance_enabled{%s}) or vector(0)' % NODE,
+         '')), 16, y))
     p.append(stat(i(), 'UP / DOWN aplicados pelo Nova (período)', targets(
         ('sum(increase(nova_autocare_actions_total{%s,result="applied",'
-         'decision="UP"}[$__range]))' % NODE, 'UP'),
+         'decision="UP"}[$__range])) or vector(0)' % NODE, 'UP'),
         ('sum(increase(nova_autocare_actions_total{%s,result="applied",'
-         'decision="DOWN"}[$__range]))' % NODE, 'DOWN')), 20, y,
+         'decision="DOWN"}[$__range])) or vector(0)' % NODE, 'DOWN')), 20, y,
         decimals=0, text_mode='value_and_name'))
     y += 4
 
@@ -636,10 +637,12 @@ def autocare_dashboard():
             w=6),
         stat(i(), 'Aplicadas no período', targets(
             ('sum(increase(nova_autocare_actions_total{%s,result="applied"}'
-             '[$__range]))' % NODE, '')), 12, 0, w=6, decimals=0),
+             '[$__range])) or vector(0)' % NODE, '')), 12, 0, w=6,
+            decimals=0),
         stat(i(), 'Recusadas no período (quota / capacidade)', targets(
             ('sum(increase(nova_autocare_actions_total{%s,result="refused"}'
-             '[$__range]))' % NODE, '')), 18, 0, w=6, decimals=0),
+             '[$__range])) or vector(0)' % NODE, '')), 18, 0, w=6,
+            decimals=0),
         timeseries(i(), 'vCPUs das instâncias com Autocare', targets(
             (named('sleepcycle_scale_vcpus{%s,state="online"}%s'
                    % (vm, autocare_on)), '{{server_name}}')), 0, 4, h=8,

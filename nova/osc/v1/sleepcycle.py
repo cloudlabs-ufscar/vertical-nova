@@ -47,6 +47,9 @@ class AttachSleepcycleTui(command.Command):
     SSH.
     """
 
+    # talks to tmux, not to any OpenStack API: no keystone token needed
+    auth_required = False
+
     def get_parser(self, prog_name):
         parser = super().get_parser(prog_name)
         parser.add_argument(

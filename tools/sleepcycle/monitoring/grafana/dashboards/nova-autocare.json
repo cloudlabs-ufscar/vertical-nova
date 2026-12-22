@@ -255,7 +255,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"applied\"}[$__range]))",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"applied\"}[$__range])) or vector(0)",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -312,7 +312,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"refused\"}[$__range]))",
+          "expr": "sum(increase(nova_autocare_actions_total{instance=~\"$node\",result=\"refused\"}[$__range])) or vector(0)",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",

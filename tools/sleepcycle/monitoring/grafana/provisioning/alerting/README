@@ -1,0 +1,2 @@
+# Grafana alerting provisioning (none yet). The directory must exist,
+# otherwise Grafana logs an error at every start.
